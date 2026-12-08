@@ -1,0 +1,6 @@
+# Copy to android/key.properties (gitignored). Do not commit real credentials.
+storePassword=YOUR_STORE_PASSWORD
+keyPassword=YOUR_KEY_PASSWORD
+keyAlias=upload
+# Path relative to android/ (project root keystore: ../your-release.jks)
+storeFile=../educer-release.jks

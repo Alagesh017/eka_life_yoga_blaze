@@ -1,0 +1,45 @@
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.1.0'
+        classpath 'com.google.gms:google-services:4.3.15'
+    }
+}
+
+rootProject.buildDir = "../build"
+project(":app").buildDir = "${rootProject.buildDir}/app"
+
+subprojects { sub ->
+    sub.afterEvaluate { project ->
+        project.configurations.configureEach {
+            resolutionStrategy.eachDependency { details ->
+                if (details.requested.group == 'org.jetbrains.kotlin' &&
+                        details.requested.name.startsWith('kotlin-stdlib')) {
+                    details.useVersion('2.0.21')
+                }
+            }
+        }
+    }
+}
+
+subprojects {
+    afterEvaluate { project ->
+        if (project.hasProperty('android')) {
+            project.android { compileSdkVersion 36 }
+        }
+    }
+}
+
+tasks.register("clean", Delete) {
+    delete rootProject.buildDir
+}

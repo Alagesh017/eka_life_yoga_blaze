@@ -1,0 +1,79 @@
+{
+  "project_info": {
+    "project_number": "378888909006",
+    "project_id": "educer-notify",
+    "storage_bucket": "educer-notify.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:378888909006:android:724a805fdde0ad38ce209f",
+        "android_client_info": {
+          "package_name": "com.dce.educer"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "378888909006-9ssrvq87kk3g7pa2hrgnim86j65hdojq.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.dce.educer",
+            "certificate_hash": "01582cb9dd168256aa1f5291cd985f1c11f0e33b"
+          }
+        },
+        {
+          "client_id": "378888909006-gl3nt90gs4jiudcql83s37np046arqu7.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.dce.educer",
+            "certificate_hash": "e1f744a5ebcf9db6a079364a7a5c95d03552b422"
+          }
+        },
+        {
+          "client_id": "378888909006-kju3bg7nvlqddd09k0mip6nva7miaf0g.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.dce.educer",
+            "certificate_hash": "4de8cbf63aff06d2e8f0bfc3650c0c780cd7058c"
+          }
+        },
+        {
+          "client_id": "378888909006-vsjt4jvk4fk1qhikdtrpe9qnqnhmrl0d.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.dce.educer",
+            "certificate_hash": "d3189cd7071c3765a9ce7541320b23ac3ec4c5b9"
+          }
+        },
+        {
+          "client_id": "378888909006-c1aa72botu7q90jeb9ara7v297i3g1ms.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBpXMIJaKocyG06W_xk_aYFON1rO976-eE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "378888909006-c1aa72botu7q90jeb9ara7v297i3g1ms.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "378888909006-37c79pn2v36nk4rl1c70o4ol59jmr8ed.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.dce.educer",
+                "app_store_id": "6742685074"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

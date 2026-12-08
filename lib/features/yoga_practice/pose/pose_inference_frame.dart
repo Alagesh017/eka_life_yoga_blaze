@@ -1,0 +1,66 @@
+import 'dart:ui';
+
+import 'package:camera/camera.dart';
+
+import '../../yoga/pose_detection/pose_image_rotation.dart';
+
+/// Metadata for one camera frame submitted to MediaPipe (matches native detect).
+class PoseFrameMetadata {
+  PoseFrameMetadata({
+    required this.timestampMs,
+    required this.bufferWidth,
+    required this.bufferHeight,
+    required this.rotationDegrees,
+    required this.lensDirection,
+  });
+
+  final int timestampMs;
+  final int bufferWidth;
+  final int bufferHeight;
+  final int rotationDegrees;
+  final CameraLensDirection lensDirection;
+
+  Size get bufferSize =>
+      Size(bufferWidth.toDouble(), bufferHeight.toDouble());
+
+  /// Bitmap dimensions after Kotlin rotation (MediaPipe normalized space).
+  Size get orientedPixelSize => PoseOrientedImageSize.fromBuffer(
+        bufferSize,
+        rotationDegrees,
+      );
+
+  PoseImageRotation get rotation =>
+      PoseImageRotationDegrees.fromDegrees(rotationDegrees);
+}
+
+/// Oriented width/height for normalized landmark → pixel reconstruction.
+abstract final class PoseOrientedImageSize {
+  static Size fromBuffer(Size bufferSize, int rotationDegrees) {
+    final r = rotationDegrees % 360;
+    if (r == 90 || r == 270) {
+      return Size(bufferSize.height, bufferSize.width);
+    }
+    return bufferSize;
+  }
+}
+
+/// Pairs async landmark results with the frame that produced them.
+abstract final class PoseInferenceFrameRegistry {
+  static final Map<int, PoseFrameMetadata> _pending = {};
+
+  static const int _maxPending = 32;
+
+  static void register(PoseFrameMetadata metadata) {
+    _pending[metadata.timestampMs] = metadata;
+    while (_pending.length > _maxPending) {
+      final oldest = _pending.keys.reduce((a, b) => a < b ? a : b);
+      _pending.remove(oldest);
+    }
+  }
+
+  /// Returns metadata for this result timestamp and removes it from the queue.
+  static PoseFrameMetadata? take(int timestampMs) {
+    if (timestampMs <= 0) return null;
+    return _pending.remove(timestampMs);
+  }
+}

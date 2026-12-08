@@ -1,0 +1,112 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:get/get.dart';
+
+import '../../../app/core/config/globals.dart';
+import '../../bmianalysispage/view/bmi_analysis_apage.dart';
+import '../../bmrcalculation/view/bmrcalculation_page.dart';
+import '../../bodyshapepage/view/body_shape_page.dart';
+import '../../heightweight/view/avatar_selector.dart';
+import '../../select_dates_page/view/select_page_view.dart';
+import '../../shell/home_shell_page.dart';
+import '../profile_completion_progress.dart';
+
+class ProfileCompletionNavigation {
+  ProfileCompletionNavigation._();
+
+  static Future<void> startOrResume() async {
+    await goToStep(ProfileCompletionProgress.currentStep(), clearStack: true);
+  }
+
+  /// Previous wizard step, or null on the first screen.
+  static String? previousStep(String step) {
+    switch (step) {
+      case ProfileCompletionProgress.stepBmr:
+        return ProfileCompletionProgress.stepSelectDays;
+      case ProfileCompletionProgress.stepSelectDays:
+      case ProfileCompletionProgress.stepWorkoutTime:
+        return ProfileCompletionProgress.stepBmi;
+      case ProfileCompletionProgress.stepBmi:
+        return ProfileCompletionProgress.stepHeightWeight;
+      case ProfileCompletionProgress.stepHeightWeight:
+        return ProfileCompletionProgress.stepBodyShape;
+      default:
+        return null;
+    }
+  }
+
+  /// Back always returns to the prior step with values from SharedPreferences.
+  static Future<void> goBackFrom(String fromStep) async {
+    final prev = previousStep(fromStep);
+    if (prev == null) {
+      if (Get.key.currentState?.canPop() ?? false) {
+        Get.back();
+      }
+      return;
+    }
+    await goToStep(prev, clearStack: true);
+  }
+
+  static Future<void> goToStep(String step, {bool clearStack = false}) async {
+    await ProfileCompletionProgress.setStep(step);
+    final email = Globals.sharedPreferences.getString('email') ??
+        Globals.sharedPreferences.getString('user_id') ??
+        '';
+    final password = Globals.sharedPreferences.getString('password') ?? '';
+    final gender = ProfileCompletionProgress.genderIndex();
+    final height = ProfileCompletionProgress.heightCm();
+    final weight = ProfileCompletionProgress.weightKg();
+
+    void navigate(Widget page) {
+      if (clearStack) {
+        Get.offAll(() => page);
+      } else {
+        Get.off(() => page);
+      }
+    }
+
+    switch (step) {
+      case ProfileCompletionProgress.stepHeightWeight:
+        navigate(AvatarSelector(selectedGender: gender));
+        return;
+      case ProfileCompletionProgress.stepBmi:
+        navigate(
+          BMIAnalysisPage(
+            heightValue: height,
+            weightValue: weight,
+            selectedGender: gender,
+          ),
+        );
+        return;
+      case ProfileCompletionProgress.stepSelectDays:
+      case ProfileCompletionProgress.stepWorkoutTime:
+        navigate(
+          SelectPageView(
+            heightValue: height,
+            weightValue: weight,
+            selectedGender: gender,
+          ),
+        );
+        return;
+      case ProfileCompletionProgress.stepBmr:
+        navigate(
+          BMRCalculationPage(
+            heightValue: height,
+            weightValue: weight,
+            selectedGender: gender,
+          ),
+        );
+        return;
+      case ProfileCompletionProgress.stepBodyShape:
+      default:
+        navigate(BodyShapePage(email: email, password: password));
+    }
+  }
+
+  static Future<void> completeToHome() async {
+    await ProfileCompletionProgress.clearProgress();
+    await Globals.sharedPreferences.setBool('first_time_user', false);
+    await Globals.sharedPreferences.setBool('isLoggedIn', true);
+    Get.offAll(() => const HomeShellPage());
+  }
+}

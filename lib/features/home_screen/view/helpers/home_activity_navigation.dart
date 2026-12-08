@@ -1,0 +1,64 @@
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../app/core/shell/home_shell_controller.dart';
+import '../../../../app/navigation/routes/routes.dart';
+import '../../../step_counter/step_counter_page.dart';
+import '../../../yoga/activity_page/activity_page.dart';
+import '../meditation_home_page.dart';
+
+/// Opens step counter or meditation from home promo cards.
+class HomeActivityNavigation {
+  HomeActivityNavigation._();
+
+  static void openSteps(BuildContext context) {
+    _openShellTab(context, 2, fallback: () {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => StepCounterPage()),
+      );
+    });
+  }
+
+  static void openActivity(BuildContext context) {
+    _openShellTab(context, 4, fallback: () {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => const YogaActivityPage(),
+        ),
+      );
+    });
+  }
+
+  static void openMeditation(BuildContext context) {
+    _openShellTab(context, 1, fallback: () {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const MeditationHomePage()),
+      );
+    });
+  }
+
+  static void _openShellTab(
+    BuildContext context,
+    int index, {
+    required VoidCallback fallback,
+  }) {
+    if (Get.isRegistered<HomeShellController>()) {
+      Get.find<HomeShellController>().openTab(index);
+      return;
+    }
+
+    final path = '${Routes.yogaHome}?tab=$index';
+    try {
+      context.go(path);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (Get.isRegistered<HomeShellController>()) {
+          Get.find<HomeShellController>().openTab(index);
+        }
+      });
+      return;
+    } catch (_) {}
+
+    fallback();
+  }
+}

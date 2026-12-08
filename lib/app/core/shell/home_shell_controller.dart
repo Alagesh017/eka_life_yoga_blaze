@@ -1,0 +1,158 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:go_router/go_router.dart';
+
+import '../config/globals.dart';
+import '../http_client_interface/api_client.dart';
+import '../org/org_membership_prefs.dart';
+import '../org/org_membership_service.dart';
+import '../services/logged_in_access_permissions.dart';
+import '../../../features/custom_routines/view/my_routines_page.dart';
+import '../../../features/step_counter/step_counter_home_bootstrap.dart';
+import '../../../features/yoga/activity_page/activity_page.dart';
+import '../../../features/home_screen/view/home_page.dart';
+import '../../../features/home_screen/view/meditation_home_page_stub.dart';
+import '../../../features/step_counter/step_counter_page.dart';
+import '../../../features/home_screen/controller/home_controller.dart';
+import '../../../features/home_screen/service/meditation_service.dart';
+import '../../../features/workout_time/view/workout_time_page.dart';
+
+/// State for the main tab shell (yoga home + floating bottom nav + drawer).
+class HomeShellController extends GetxController {
+  final GlobalKey<ScaffoldState> shellScaffoldKey = GlobalKey<ScaffoldState>();
+  final RxBool isEndDrawerOpen = false.obs;
+
+  final List<Widget> pages = [
+    HomePage(),
+    const MeditationHomePageStub(),
+    StepCounterPage(),
+    MyRoutinesPage(),
+    const YogaActivityPage(),
+  ];
+
+  final RxInt currentIndex = 0.obs;
+  String? lastRoute;
+  String? lastSessionKey;
+  bool workoutPopupChecked = false;
+  bool _shellSetupDone = false;
+  DateTime? _lastOrgStaffContextSync;
+
+  /// Runs once per shell session (not on every tab / theme rebuild).
+  void runShellSetupOnce(BuildContext context) {
+    if (_shellSetupDone) return;
+    _shellSetupDone = true;
+
+    resetForSessionChange();
+    syncFromRoute(context);
+    syncOrgMembershipIfNeeded();
+    checkWorkoutTimePopup();
+    unawaited(
+      LoggedInAccessPermissions.requestWhenHomeVisible().then(
+        (_) => StepCounterHomeBootstrap.startWhenHomeVisible(),
+      ),
+    );
+  }
+
+  void openEndDrawer() {
+    shellScaffoldKey.currentState?.openEndDrawer();
+  }
+
+  void onNavTap(int i) {
+    currentIndex.value = i;
+    if (i == 0) {
+      unawaited(refreshHomeDashboard());
+    }
+  }
+
+  /// Switch shell tab (e.g. from drawer) and refresh home stats when landing on Yoga.
+  void openTab(int index) {
+    if (index < 0 || index >= pages.length) return;
+    onNavTap(index);
+  }
+
+  Future<void> refreshHomeDashboard() async {
+    await MeditationService.clearCachedWeeklyData();
+    if (Get.isRegistered<HomeController>()) {
+      await HomeController.to.refreshOnHomeVisible(force: true);
+    }
+  }
+
+  void resetForSessionChange() {
+    final sessionKey = Globals.sharedPreferences.getString('user_id') ??
+        Globals.sharedPreferences.getString('email') ??
+        '';
+    if (lastSessionKey == null) {
+      lastSessionKey = sessionKey;
+      return;
+    }
+    if (lastSessionKey == sessionKey) return;
+
+    lastSessionKey = sessionKey;
+    lastRoute = null;
+    currentIndex.value = 0;
+    workoutPopupChecked = false;
+    _shellSetupDone = false;
+    _lastOrgStaffContextSync = null;
+  }
+
+  void syncFromRoute(BuildContext context) {
+    final currentRoute = GoRouterState.of(context).uri.toString();
+    if (lastRoute == currentRoute) return;
+    lastRoute = currentRoute;
+
+    final tabParam = GoRouterState.of(context).uri.queryParameters['tab'];
+    if (tabParam == null) return;
+    final tabIndex = int.tryParse(tabParam);
+    if (tabIndex != null && tabIndex >= 0 && tabIndex < pages.length) {
+      currentIndex.value = tabIndex;
+      if (tabIndex == 0) {
+        unawaited(refreshHomeDashboard());
+      }
+    }
+  }
+
+  /// Org staff/member flags — debounced; skipped for plain B2C users.
+  void syncOrgMembershipIfNeeded() {
+    if (!Get.isRegistered<APIClient>()) return;
+
+    final loggedIn = Globals.sharedPreferences.getBool('isLoggedIn') ?? false;
+    if (!loggedIn) return;
+
+    final orgId = Globals.sharedPreferences.getInt('org_id');
+    final mightBeOrg = OrgMembershipPrefs.isOrgMember ||
+        OrgMembershipPrefs.isOrgStaff ||
+        (orgId != null && orgId > 0);
+    if (!mightBeOrg) return;
+
+    final now = DateTime.now();
+    if (_lastOrgStaffContextSync != null &&
+        now.difference(_lastOrgStaffContextSync!) <
+            const Duration(minutes: 15)) {
+      return;
+    }
+    _lastOrgStaffContextSync = now;
+
+    unawaited(
+      OrgMembershipService(Get.find<APIClient>()).syncMembershipFromServer(),
+    );
+  }
+
+  @Deprecated('Use syncOrgMembershipIfNeeded via runShellSetupOnce')
+  void syncOrgMembership() => syncOrgMembershipIfNeeded();
+
+  void checkWorkoutTimePopup() {
+    if (workoutPopupChecked) return;
+    workoutPopupChecked = true;
+    final workoutTime =
+        Globals.sharedPreferences.getString('preferred_workout_time');
+    if (workoutTime == '06:03') {
+      Get.to(
+        () => WorkoutTimePage(
+          isUpdateMode: true,
+        ),
+      );
+    }
+  }
+}
