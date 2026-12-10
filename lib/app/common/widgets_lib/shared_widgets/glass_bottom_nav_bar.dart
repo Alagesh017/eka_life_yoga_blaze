@@ -1,9 +1,7 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../../../styles/themes/app_colors.dart';
+import '../../../../core/theme/app_colors.dart';
 
 class GlassBottomNavItem {
   final IconData icon;
@@ -17,7 +15,7 @@ class GlassBottomNavItem {
   });
 }
 
-/// Floating pill bottom nav — icon + label, sliding bottom indicator.
+/// Full-width bottom nav — bar fills the screen bottom; icons sit above home indicator.
 class GlassBottomNavBar extends StatelessWidget {
   final List<GlassBottomNavItem> items;
   final int currentIndex;
@@ -30,21 +28,21 @@ class GlassBottomNavBar extends StatelessWidget {
     required this.onTap,
   });
 
-  static const double _horizontalMargin = 16;
-  static const double _bottomMargin = 8;
-  static const double _barHeight = 72;
-  static const double _cornerRadius = 28;
-  static const double _indicatorWidth = 30;
-  static const double _indicatorHeight = 4;
+  /// Icon row height (excluding system home-indicator inset).
+  static const double navRowHeight = 58;
+  static const double _dashWidth = 28;
+  static const double _dashHeight = 3;
+  static const Duration _animDuration = Duration(milliseconds: 280);
 
-  /// Bottom inset so scroll content clears the floating bar.
-  static double reservedHeight(BuildContext context) {
-    return _barHeight +
-        _bottomMargin +
-        MediaQuery.paddingOf(context).bottom;
+  static double _homeIndicatorInset(BuildContext context) {
+    return MediaQuery.viewPaddingOf(context).bottom;
   }
 
-  /// Insets [child] so lists and buttons clear the floating bar + system nav.
+  /// Scroll/content inset: nav row + home indicator.
+  static double reservedHeight(BuildContext context) {
+    return navRowHeight + _homeIndicatorInset(context);
+  }
+
   static Widget insetShellContent(BuildContext context, Widget child) {
     return Padding(
       padding: EdgeInsets.only(bottom: reservedHeight(context)),
@@ -52,8 +50,6 @@ class GlassBottomNavBar extends StatelessWidget {
     );
   }
 
-  /// Overlays the floating bar on [child]. [child] must fill the stack so the
-  /// area behind the pill shows page content — not an empty scaffold strip.
   static Widget overlay({
     required BuildContext context,
     required List<GlassBottomNavItem> items,
@@ -83,59 +79,41 @@ class GlassBottomNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final colors = _NavPalette.forBrightness(isDark);
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final palette = _NavPalette.forBrightness(isDark);
+    final bottomInset = _homeIndicatorInset(context);
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        _horizontalMargin,
-        0,
-        _horizontalMargin,
-        _bottomMargin + bottomInset,
-      ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(_cornerRadius),
-          boxShadow: [
-            BoxShadow(
-              color: colors.shadow,
-              blurRadius: 14,
-              offset: const Offset(0, 4),
-              spreadRadius: 0,
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(_cornerRadius),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-            child: Container(
-              height: _barHeight,
-              decoration: BoxDecoration(
-                color: colors.barBackground,
-                borderRadius: BorderRadius.circular(_cornerRadius),
-                border: Border.all(
-                  color: colors.border,
-                  width: 1,
-                ),
-              ),
-              child: LayoutBuilder(
+    return Material(
+      color: palette.barBackground,
+      elevation: 8,
+      shadowColor: AppColors.black.withValues(alpha: isDark ? 0.5 : 0.12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            height: 1,
+            color: palette.topDivider,
+          ),
+          SizedBox(
+            height: navRowHeight,
+            width: double.infinity,
+            child: LayoutBuilder(
               builder: (context, constraints) {
                 final itemWidth = constraints.maxWidth / items.length;
                 return Stack(
+                  clipBehavior: Clip.none,
                   children: [
                     AnimatedPositioned(
-                      duration: const Duration(milliseconds: 280),
+                      duration: _animDuration,
                       curve: Curves.easeOutCubic,
                       left: currentIndex * itemWidth +
-                          (itemWidth - _indicatorWidth) / 2,
-                      bottom: 6,
+                          (itemWidth - _dashWidth) / 2,
+                      top: 0,
                       child: Container(
-                        width: _indicatorWidth,
-                        height: _indicatorHeight,
+                        width: _dashWidth,
+                        height: _dashHeight,
                         decoration: BoxDecoration(
-                          color: colors.active,
-                          borderRadius: BorderRadius.circular(4),
+                          color: palette.accent,
+                          borderRadius: BorderRadius.circular(_dashHeight),
                         ),
                       ),
                     ),
@@ -145,7 +123,7 @@ class GlassBottomNavBar extends StatelessWidget {
                           child: _NavTile(
                             item: items[i],
                             selected: currentIndex == i,
-                            colors: colors,
+                            palette: palette,
                             onTap: () => onTap(i),
                           ),
                         );
@@ -154,10 +132,10 @@ class GlassBottomNavBar extends StatelessWidget {
                   ],
                 );
               },
-              ),
             ),
           ),
-        ),
+          if (bottomInset > 0) SizedBox(height: bottomInset),
+        ],
       ),
     );
   }
@@ -165,36 +143,42 @@ class GlassBottomNavBar extends StatelessWidget {
 
 class _NavPalette {
   final Color barBackground;
-  final Color border;
-  final Color active;
-  final Color inactive;
-  final Color shadow;
+  final Color topDivider;
+  final Color accent;
+  final Color activeIcon;
+  final Color activeLabel;
+  final Color inactiveIcon;
 
   const _NavPalette({
     required this.barBackground,
-    required this.border,
-    required this.active,
-    required this.inactive,
-    required this.shadow,
+    required this.topDivider,
+    required this.accent,
+    required this.activeIcon,
+    required this.activeLabel,
+    required this.inactiveIcon,
   });
 
   factory _NavPalette.forBrightness(bool isDark) {
+    const accent = AppColors.secondaryColor;
+
     if (isDark) {
       return _NavPalette(
-        barBackground: const Color(0xFF1A2332).withValues(alpha: 0.72),
-        border: AppColors.white.withValues(alpha: 0.08),
-        active: AppColors.teal400,
-        inactive: AppColors.grey400,
-        shadow: AppColors.black.withValues(alpha: 0.25),
+        barBackground: const Color(0xFF171717),
+        topDivider: AppColors.white.withValues(alpha: 0.06),
+        accent: accent,
+        activeIcon: accent,
+        activeLabel: accent,
+        inactiveIcon: AppColors.textOnDarkMuted,
       );
     }
 
     return _NavPalette(
-      barBackground: AppColors.white.withValues(alpha: 0.82),
-      border: AppColors.black.withValues(alpha: 0.06),
-      active: AppColors.teal600,
-      inactive: AppColors.black3C4048,
-      shadow: AppColors.black.withValues(alpha: 0.10),
+      barBackground: AppColors.white,
+      topDivider: AppColors.borderLight,
+      accent: accent,
+      activeIcon: accent,
+      activeLabel: accent,
+      inactiveIcon: AppColors.grey400,
     );
   }
 }
@@ -202,48 +186,63 @@ class _NavPalette {
 class _NavTile extends StatelessWidget {
   final GlassBottomNavItem item;
   final bool selected;
-  final _NavPalette colors;
+  final _NavPalette palette;
   final VoidCallback onTap;
 
   const _NavTile({
     required this.item,
     required this.selected,
-    required this.colors,
+    required this.palette,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? colors.active : colors.inactive;
+    final iconColor = selected ? palette.activeIcon : palette.inactiveIcon;
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      splashColor: colors.active.withValues(alpha: 0.10),
-      highlightColor: colors.active.withValues(alpha: 0.05),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              selected ? item.activeIcon : item.icon,
-              size: 24,
-              color: color,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              item.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.poppins(
-                fontSize: 11,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: color,
-                height: 1.0,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 6, bottom: 4),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedScale(
+                scale: selected ? 1.04 : 1.0,
+                duration: GlassBottomNavBar._animDuration,
+                curve: Curves.easeOutCubic,
+                child: Icon(
+                  selected ? item.activeIcon : item.icon,
+                  size: 23,
+                  color: iconColor,
+                ),
               ),
-            ),
-          ],
+              AnimatedSize(
+                duration: GlassBottomNavBar._animDuration,
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: selected
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          item.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.poppins(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: palette.activeLabel,
+                            height: 1.05,
+                          ),
+                        ),
+                      )
+                    : const SizedBox(width: 0, height: 0),
+              ),
+            ],
+          ),
         ),
       ),
     );

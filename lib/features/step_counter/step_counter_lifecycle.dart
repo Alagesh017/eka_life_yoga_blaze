@@ -1,20 +1,19 @@
-import 'dart:io';
-
 import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/core/config/globals.dart';
-import 'step_background_service.dart';
+import 'repository/health_step_counter_repository.dart';
 import 'step_counter_diagnostics.dart';
 import 'step_counter_engine.dart';
 import 'step_counter_permissions.dart';
 import 'step_counter_home_bootstrap.dart';
 import 'step_counter_page.dart';
-import 'step_tracker.dart';
 
-/// Keeps step totals fresh when the app returns from background / after kill.
+/// Refreshes step totals from Health Connect / HealthKit when the app resumes.
 class StepCounterLifecycle {
   StepCounterLifecycle._();
+
+  static final _repo = StepCounterRepositoryProvider.instance;
 
   static Future<void> onAppResumed() async {
     final loggedIn = Globals.sharedPreferences.getBool('isLoggedIn') ?? false;
@@ -31,16 +30,8 @@ class StepCounterLifecycle {
     await StepCounterHomeBootstrap.startWhenHomeVisible();
 
     try {
-      if (Platform.isIOS) {
-        await IosStepTracker().getTodaySteps();
-      } else {
-        final prefs = await SharedPreferences.getInstance();
-        if (prefs.getBool(StepKeys.bgEnabled) ?? false) {
-          await StepBackgroundService.ensureTrackingAfterPermission();
-        }
-        await prefs.reload();
-      }
-      StepCounterDiagnostics.log('onAppResumed step sync done');
+      await _repo.refreshTodaySteps();
+      StepCounterDiagnostics.log('onAppResumed step refresh done');
     } catch (e) {
       StepCounterDiagnostics.logError('onAppResumed', e);
     }

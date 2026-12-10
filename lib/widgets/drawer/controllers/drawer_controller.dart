@@ -7,8 +7,8 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../app/common/widgets_lib/flash_snack_bar/flash_snack_bar_show.dart';
 import '../../../app/core/auth/session_logout_helper.dart';
 import '../../../app/core/config/globals.dart';
-import '../../../features/step_counter/step_counter_page.dart';
-import '../../../features/step_counter/step_background_service.dart';
+import '../../../features/step_counter/step_counter_home_bootstrap.dart';
+import '../../../features/step_counter/step_counter_permissions.dart';
 import '../../../styles/themes/app_colors.dart';
 import '../services/user_service.dart';
 class DrawerControllerX extends GetxController with WidgetsBindingObserver {
@@ -180,27 +180,22 @@ class DrawerControllerX extends GetxController with WidgetsBindingObserver {
   Future<void> toggleStepBackgroundTracking(bool value) async {
     try {
       if (value) {
-        final activity = await Permission.activityRecognition.request();
-        if (!activity.isGranted) {
-          _showStepPermissionDialog('Activity Permission Required',
-              'Activity recognition permission is required to track your steps in the background.');
+        final granted = await StepCounterPermissions.requestActivityIfNeeded();
+        if (!granted) {
+          _showStepPermissionDialog(
+            'Step access required',
+            'Allow activity and health step access to track your daily steps.',
+          );
           isStepBgTrackingEnabled.value = false;
           await Globals.sharedPreferences.setBool('sc_bg_enabled', false);
           return;
         }
-        await StepBackgroundService.start();
-        StepBackgroundService.notifySettingsChanged();
+        await StepCounterHomeBootstrap.startWhenHomeVisible();
         isStepBgTrackingEnabled.value = true;
         await Globals.sharedPreferences.setBool('sc_bg_enabled', true);
       } else {
-        await StepBackgroundService.stop();
         isStepBgTrackingEnabled.value = false;
         await Globals.sharedPreferences.setBool('sc_bg_enabled', false);
-      }
-      if (Get.isRegistered<StepCounterPageController>()) {
-        final sc = Get.find<StepCounterPageController>();
-        sc.bgEnabled.value = value;
-        sc.bgRunning.value = await StepBackgroundService.isRunning();
       }
     } catch (e) {
       debugPrint('toggleStepBackgroundTracking error: $e');

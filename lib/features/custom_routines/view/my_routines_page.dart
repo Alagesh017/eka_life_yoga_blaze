@@ -3,15 +3,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shimmer/shimmer.dart';
 import '../../../app/common/utils/app_bottom_sheet.dart';
 import '../../../app/core/config/globals.dart';
+import '../../../app/core/shell/home_shell_controller.dart';
 import '../../../app/core/org/org_membership_prefs.dart';
-import '../../../app/navigation/routes/routes.dart';
 import '../../../features/subscription/controller/subscription_controller.dart';
 import '../../../styles/themes/app_colors.dart';
 import '../../../widgets/pro_gate.dart';
@@ -20,7 +19,6 @@ import '../controller/routines_controller.dart';
 import '../widgets/my_routine_card.dart';
 import '../helpers/custom_routine_theme.dart';
 import 'create_routine_page.dart';
-import '../../../widgets/common_widgets/exit_confirmation_dialog.dart';
 
 class _MyRoutinesPageController extends GetxController {
   var bootstrapped = false;
@@ -56,9 +54,7 @@ class MyRoutinesPage extends StatelessWidget {
 
     _pageCtrl.bootstrapped = true;
 
-    final uri = GoRouterState.of(context).uri;
-
-    final token = uri.queryParameters['reload'];
+    final token = GoRouter.maybeOf(context)?.state.uri.queryParameters['reload'];
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _controller.checkReloadToken(token);
@@ -149,19 +145,12 @@ class MyRoutinesPage extends StatelessWidget {
       canPop: false,
       onPopInvoked: (didPop) async {
         if (didPop) return;
-
-        final currentRoute = GoRouterState.of(context).uri.toString();
-
-        if (currentRoute == Routes.yogaHome) {
-          final shouldExit = await showExitConfirmationDialog(context);
-
-          if (shouldExit == true) {
-            SystemNavigator.pop();
-          }
-        } else {
-          if (context.canPop()) {
-            context.pop();
-          }
+        if (Get.isRegistered<HomeShellController>()) {
+          await Get.find<HomeShellController>().handleShellSystemBack(context);
+          return;
+        }
+        if (context.canPop()) {
+          context.pop();
         }
       },
       child: Scaffold(

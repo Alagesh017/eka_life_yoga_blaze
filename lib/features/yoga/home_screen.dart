@@ -7,6 +7,8 @@ import '../../features/home_screen/view/helpers/home_screen_theme.dart';
 import '../../widgets/drawer/controllers/drawer_controller.dart';
 import '../../widgets/drawer/view/drawer_view.dart';
 import '../../app/core/shell/home_shell_controller.dart';
+import 'bindings/yoga_bindings.dart';
+import '../home_screen/controller/home_controller.dart';
 
 const _navItems = [
   GlassBottomNavItem(
@@ -39,8 +41,18 @@ const _navItems = [
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
+  static void _ensureDependencies() {
+    YogaBindings.registerServices();
+    YogaBindings.registerControllers();
+    if (Get.isRegistered<HomeController>()) {
+      Get.find<HomeController>();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    _ensureDependencies();
+
     final c = Get.isRegistered<HomeShellController>()
         ? Get.find<HomeShellController>()
         : Get.put(HomeShellController());
@@ -56,7 +68,10 @@ class HomeScreen extends StatelessWidget {
       final overlay = HomeScreenTheme.systemUiOverlay(context);
       return AnnotatedRegion<SystemUiOverlayStyle>(
         value: overlay,
-        child: Scaffold(
+        child: MediaQuery.removePadding(
+          context: context,
+          removeBottom: true,
+          child: Scaffold(
           key: c.shellScaffoldKey,
           extendBody: true,
           backgroundColor: HomeScreenTheme.contentCanvas(context),
@@ -71,25 +86,17 @@ class HomeScreen extends StatelessWidget {
             children: [
               Positioned.fill(
                 child: Obx(
-                  () => RepaintBoundary(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 180),
-                      switchInCurve: Curves.easeOut,
-                      switchOutCurve: Curves.easeIn,
-                      layoutBuilder: (currentChild, _) => currentChild ??
-                          const SizedBox.shrink(),
-                      transitionBuilder: (child, animation) {
-                        return FadeTransition(
-                          opacity: animation,
-                          child: ColoredBox(
-                            color: HomeScreenTheme.contentCanvas(context),
-                            child: child,
-                          ),
-                        );
-                      },
-                      child: KeyedSubtree(
-                        key: ValueKey(c.currentIndex.value),
-                        child: c.pages[c.currentIndex.value],
+                  () => ColoredBox(
+                    color: HomeScreenTheme.contentCanvas(context),
+                    child: RepaintBoundary(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 280),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        child: KeyedSubtree(
+                          key: ValueKey<int>(c.currentIndex.value),
+                          child: c.pages[c.currentIndex.value],
+                        ),
                       ),
                     ),
                   ),
@@ -111,6 +118,7 @@ class HomeScreen extends StatelessWidget {
               ),
             ],
           ),
+        ),
         ),
       );
     });

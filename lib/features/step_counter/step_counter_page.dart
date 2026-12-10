@@ -3,31 +3,36 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:pedometer/pedometer.dart'; // PedestrianStatus (Android only)
-import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:go_router/go_router.dart';
 
 import '../../app/common/utils/app_bottom_sheet.dart';
 import '../../app/common/utils/timezone_utils.dart';
 import '../../app/core/config/globals.dart';
+import '../../app/navigation/routes/routes.dart';
 import '../../styles/themes/app_button_theme.dart';
 import '../../styles/themes/app_colors.dart';
 import 'helpers/step_counter_theme.dart';
+import '../../app/core/shell/home_shell_controller.dart';
 import '../../widgets/common_widgets/exit_confirmation_dialog.dart';
 import '../../app/common/widgets_lib/shared_widgets/feature_safe_body.dart';
 import '../../widgets/custom_appbar.dart';
-import 'android_step_sensor_hub.dart';
-import 'step_background_service.dart';
+import 'package:pedometer_2/pedometer_2.dart' as p2;
+
+import 'helpers/step_motion_state.dart';
+import 'helpers/step_walk_session.dart';
+import 'repository/health_step_counter_repository.dart';
 import 'step_counter_diagnostics.dart';
 import 'step_counter_engine.dart';
 import 'step_counter_permissions.dart';
 import 'step_counter_service.dart';
 import 'step_counter_home_bootstrap.dart';
-import 'step_tracker.dart';
 import '../home_screen/controller/home_controller.dart';
 
 /// ---------------------------------------------------------------------------
@@ -64,9 +69,6 @@ class StepCounterPageController extends GetxController {
   static const _kBaseDate = 'sc_base_date';
   static const _kGoal = 'sc_goal';
   static const _kCalibFactor = 'sc_calib_factor';
-  static const _kBgEnabled = 'sc_bg_enabled';
-  static const _kBgSyncMinutes = 'sc_bg_sync_minutes';
-  static const _kBgMinSyncStepDelta = 'sc_bg_min_sync_step_delta';
   static const _kLastKnownSteps = 'sc_last_known_steps';
   static const _kNotificationDisplaySteps = 'sc_notification_display_steps';
   static const _kNotificationDisplayDate = 'sc_notification_display_date';
@@ -75,38 +77,32 @@ class StepCounterPageController extends GetxController {
   static const _syncInterval = Duration(minutes: 5);
   static const _inactivitySyncInterval = Duration(seconds: 10);
 
-  /// Android → hardware sensor, iOS → CoreMotion. Picked automatically.
-  final StepTracker _tracker = StepTracker();
+  final _stepRepo = StepCounterRepositoryProvider.instance;
 
   final todaySteps = 0.obs;
   final goal = 10000.obs;
-  final status = 'stopped'.obs;
   final permissionGranted = false.obs;
   final permanentlyDenied = false.obs;
   final initializing = true.obs;
   final errorMessage = RxnString();
   final calibFactor = 1.0.obs;
-  final bgEnabled = false.obs;
-  final bgRunning = false.obs;
-  final bgUserDisabled = false.obs;
+  final healthPlatformReady = false.obs;
+  final trackingSourceLabel = ''.obs;
+  final todayDistanceMeters = 0.0.obs;
+  final distanceIsEstimated = true.obs;
 
-  /// Android: foreground step service is off while activity permission is OK.
-  bool get showBackgroundSetupBanner =>
-      Platform.isAndroid &&
-      permissionGranted.value &&
-      !bgUserDisabled.value &&
-      !bgRunning.value;
-
-  bool get backgroundServiceWarningVisible => showBackgroundSetupBanner;
-  final bgSyncMinutes = 10.obs;
-  final bgMinSyncStepDelta = 25.obs;
+  bool get isForegroundStepCountingExpected =>
+      permissionGranted.value && !initializing.value;
 
   /// Green dot when the platform step source is actively updating.
   final sensorReceiving = false.obs;
   final sensorDebugLine = ''.obs;
+  final motionState = StepMotionState.unknown.obs;
+  final _motionTracker = StepMotionTracker();
+  DateTime? _lastPedestrianMotionAt;
 
-  StreamSubscription<int>? _stepSub;
-  StreamSubscription<PedestrianStatus>? _statusSub;
+  StreamSubscription? _stepSub;
+  StreamSubscription<p2.PedestrianStatus>? _pedestrianSub;
   Timer? _syncTimer;
   Timer? _inactivityTimer;
   Timer? _sensorStatusTimer;
@@ -120,14 +116,52 @@ class StepCounterPageController extends GetxController {
   DateTime? _lastHomeDashboardNotify;
   int _lastHomeDashboardSteps = -1;
 
-  /// The sensor and backend can report at different times.  Showing the
-  /// largest value prevents an older response from making today's total drop.
-  int get displaySteps =>
-      ((todaySteps.value * calibFactor.value).round() > _serverSteps)
-          ? (todaySteps.value * calibFactor.value).round()
-          : _serverSteps;
+  final walkSessionActive = false.obs;
+  final walkSessionLiveSteps = 0.obs;
+  final walkSessionTodayTotal = 0.obs;
+  final walkSessionCountToday = 0.obs;
+  int _walkSessionBaseline = 0;
+  DateTime? _walkSessionStartedAt;
+  List<WalkSessionRecord> _walkSessionsToday = [];
+
+  /// Live sensor/UI total — server never inflates the ring while tracking.
+  int get displaySteps {
+    final local = StepEngine.clampForDisplay(
+      (todaySteps.value * calibFactor.value).round(),
+    );
+    final safeLocal =
+        StepEngine.isPlausibleDisplaySteps(local) ? local : 0;
+    final server = _sanitizeServerSteps(_serverSteps);
+    if (permissionGranted.value) {
+      if (safeLocal <= 0 && server > 0) return server;
+      return safeLocal;
+    }
+    final merged = safeLocal > server ? safeLocal : server;
+    return StepEngine.clampForDisplay(merged);
+  }
+
+  void _reconcileServerWithLocal() {
+    final local = (todaySteps.value * calibFactor.value).round();
+    if (!StepEngine.isPlausibleDailySteps(local)) return;
+    if (_serverSteps > local + 300) {
+      _serverSteps = local;
+      unawaited(
+        SharedPreferences.getInstance().then((prefs) async {
+          await prefs.setInt(_kServerSteps, local);
+          await prefs.setString(_kServerStepsDate, _dateKey(DateTime.now()));
+        }),
+      );
+    }
+  }
   double get progress => (displaySteps / goal.value).clamp(0.0, 1.0);
-  double get distanceKm => displaySteps * 0.000762;
+  double get distanceKm {
+    final m = todayDistanceMeters.value;
+    if (m > 0) return m / 1000.0;
+    return displaySteps * 0.000762;
+  }
+
+  String get distanceLabel =>
+      distanceIsEstimated.value ? 'Distance (est.)' : 'Distance';
   double get calories => displaySteps * 0.04;
   int get activeMinutes => (displaySteps / 100).round();
 
@@ -158,19 +192,34 @@ class StepCounterPageController extends GetxController {
     });
   }
 
-  Future<void> ensureStarted({bool forcePermissionCheck = false}) async {
-    if (_started && !forcePermissionCheck && permissionGranted.value) return;
+  Future<void> ensureStarted({
+    bool forcePermissionCheck = false,
+    bool forceRefresh = false,
+  }) async {
+    final uid = Globals.sharedPreferences.getString('user_id');
+    if (_userId != null && uid != null && uid != _userId) {
+      _started = false;
+      forceRefresh = true;
+    }
+    if (_started && forceRefresh && permissionGranted.value) {
+      await catchUp();
+      return;
+    }
+    if (_started &&
+        !forcePermissionCheck &&
+        !forceRefresh &&
+        permissionGranted.value) {
+      return;
+    }
     _started = true;
     initializing.value = true;
     errorMessage.value = null;
     final prefs = await SharedPreferences.getInstance();
     goal.value = (prefs.getInt(_kGoal) ?? 10000).clamp(2000, 15000).toInt();
     calibFactor.value = prefs.getDouble(_kCalibFactor) ?? 1.0;
-    bgSyncMinutes.value =
-        (prefs.getInt(_kBgSyncMinutes) ?? 10).clamp(1, 60).toInt();
-    bgMinSyncStepDelta.value =
-        (prefs.getInt(_kBgMinSyncStepDelta) ?? 25).clamp(0, 1000).toInt();
-    _userId = Globals.sharedPreferences.getString('user_id');
+    _userId = uid;
+    healthPlatformReady.value = await _stepRepo.isHealthPlatformInstalled();
+    trackingSourceLabel.value = await _stepRepo.trackingSourceLabel();
 
     final today = _dateKey(DateTime.now());
     _currentDay = today;
@@ -178,7 +227,10 @@ class StepCounterPageController extends GetxController {
       todaySteps.value = 0;
       _serverSteps = 0;
       _lastSyncedSteps = -1;
+      walkSessionActive.value = false;
+      walkSessionLiveSteps.value = 0;
     }
+    await _loadWalkSessionState(prefs);
     if (prefs.getString(_kServerStepsDate) == today) {
       _serverSteps = _sanitizeServerSteps(prefs.getInt(_kServerSteps) ?? 0);
     } else {
@@ -201,12 +253,14 @@ class StepCounterPageController extends GetxController {
       todaySteps.value = 0;
     }
 
-    if (forcePermissionCheck ||
-        !await StepCounterPermissions.isActivityGranted()) {
+    if (await StepCounterPermissions.isActivityGranted()) {
+      permissionGranted.value = true;
+    } else if (forcePermissionCheck) {
       permissionGranted.value =
           await StepCounterPermissions.requestActivityIfNeeded();
     } else {
-      permissionGranted.value = true;
+      permissionGranted.value =
+          await StepCounterPermissions.requestActivityIfNeeded();
     }
     if (!permissionGranted.value) {
       sensorReceiving.value = false;
@@ -215,79 +269,110 @@ class StepCounterPageController extends GetxController {
     }
     permanentlyDenied.value = !permissionGranted.value &&
         await StepCounterPermissions.isPermanentlyDenied();
-    bgEnabled.value = prefs.getBool(_kBgEnabled) ?? false;
-    bgUserDisabled.value = prefs.getBool(StepKeys.bgUserDisabled) ?? false;
-    bgRunning.value = await StepBackgroundService.isRunning();
 
     if (permissionGranted.value) {
       _stepSub?.cancel();
-      _statusSub?.cancel();
       _inactivityTimer?.cancel();
       _sensorStatusTimer?.cancel();
 
-      await _ensureBackgroundTracking(prefs);
-
-      if (Platform.isAndroid) {
-        final hub = AndroidStepSensorHub.instance;
-        hub.onStatusChanged = (s) {
-          sensorReceiving.value = s.receiving;
-          sensorDebugLine.value = s.debugLine;
-        };
-        await hub.switchToBackgroundPollMode();
-        if (prefs.getString(_kBaseDate) == today) {
-          final cached = prefs.getInt(_kLastKnownSteps) ?? 0;
-          if (cached > 0) todaySteps.value = cached;
-        }
-      } else {
-        try {
-          final initial = await _tracker.getTodaySteps().timeout(
-            const Duration(seconds: 8),
-          );
-          todaySteps.value = initial;
-          sensorReceiving.value = true;
-          sensorDebugLine.value = 'iOS CoreMotion today=$initial';
-          await _persistStepsForBackground(prefs);
-        } catch (e) {
-          StepCounterDiagnostics.logError('iOS initial read failed', e);
-          sensorReceiving.value = false;
-          sensorDebugLine.value = 'iOS read failed: $e';
-        }
+      try {
+        final initial = await _stepRepo
+            .refreshTodaySteps()
+            .timeout(const Duration(seconds: 12));
+        todaySteps.value = StepEngine.clampMonotonicToday(
+          initial.steps,
+          todaySteps.value,
+        );
+        todayDistanceMeters.value = initial.distanceMeters ?? 0;
+        distanceIsEstimated.value = initial.distanceIsEstimated;
+        sensorReceiving.value = true;
+        sensorDebugLine.value =
+            '${initial.source} today=${initial.steps}';
+        motionState.value = _motionTracker.update(
+          steps: initial.steps,
+          trackingActive: true,
+        );
+        await _persistLocalSnapshot(prefs);
+      } catch (e) {
+        StepCounterDiagnostics.logError('initial step read failed', e);
+        sensorReceiving.value = false;
+        sensorDebugLine.value = 'Read failed: $e';
       }
 
       _startListening(prefs);
-      _sensorStatusTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-        if (Platform.isAndroid) {
-          final s = AndroidStepSensorHub.instance.status;
-          sensorReceiving.value = s.receiving;
-          sensorDebugLine.value = s.debugLine;
-        }
+      _startPedestrianMotionListener();
+      _sensorStatusTimer = Timer.periodic(const Duration(seconds: 8), (_) async {
+        trackingSourceLabel.value = await _stepRepo.trackingSourceLabel();
+        healthPlatformReady.value =
+            await _stepRepo.isHealthPlatformInstalled();
       });
       _syncTimer?.cancel();
       _syncTimer = Timer.periodic(_syncInterval, (_) => _syncToBackend());
     }
     await refreshStepData();
-    if (bgEnabled.value && bgRunning.value) {
-      final bgPrefs = await SharedPreferences.getInstance();
-      await _persistStepsForBackground(bgPrefs);
-      StepBackgroundService.notifyPageOpen();
-    }
+    _reconcileServerWithLocal();
     initializing.value = false;
+    _notifyHomeDashboard(force: true);
+  }
+
+  void _startPedestrianMotionListener() {
+    _pedestrianSub?.cancel();
+  try {
+      _pedestrianSub = p2.Pedometer().pedestrianStatusStream().listen(
+        (status) {
+          _lastPedestrianMotionAt = DateTime.now();
+          if (status == p2.PedestrianStatus.walking) {
+            motionState.value = StepMotionState.walking;
+          } else if (status == p2.PedestrianStatus.stopped) {
+            motionState.value = StepMotionState.standing;
+          }
+        },
+        onError: (_) {},
+      );
+    } catch (_) {}
   }
 
   void _startListening(SharedPreferences prefs) {
-    _stepSub = _tracker.watchTodaySteps().listen(
-      (steps) async {
+    _stepSub = _stepRepo.watchTodaySteps().listen(
+      (data) async {
         await _handleDayRollover(prefs);
-        final changed = steps != todaySteps.value;
-        todaySteps.value = steps;
-        await _persistStepsForBackground(prefs);
-        if (!Platform.isAndroid) {
-          sensorReceiving.value = true;
-          sensorDebugLine.value = 'iOS today=$steps';
+        var steps = StepEngine.clampMonotonicToday(
+          data.steps,
+          todaySteps.value,
+        );
+        if (!StepEngine.isPlausibleDisplaySteps(steps)) {
+          final p = await SharedPreferences.getInstance();
+          final fixed =
+              await StepEngine.reconcileAndroidTodayWithSensor(p);
+          if (StepEngine.isPlausibleDisplaySteps(fixed)) {
+            steps = StepEngine.clampMonotonicToday(fixed, todaySteps.value);
+          } else {
+            return;
+          }
+        }
+        final display = StepEngine.clampForDisplay(steps);
+        final changed = display != todaySteps.value;
+        todaySteps.value = display;
+        todayDistanceMeters.value = data.distanceMeters ?? 0;
+        distanceIsEstimated.value = data.distanceIsEstimated;
+        trackingSourceLabel.value = data.source;
+        _reconcileServerWithLocal();
+        await _persistLocalSnapshot(prefs);
+        sensorReceiving.value = true;
+        sensorDebugLine.value = '${data.source} today=$steps';
+
+        final pedestrianFresh = _lastPedestrianMotionAt != null &&
+            DateTime.now().difference(_lastPedestrianMotionAt!) <
+                const Duration(seconds: 25);
+        if (!pedestrianFresh) {
+          motionState.value = _motionTracker.update(
+            steps: display,
+            trackingActive: permissionGranted.value,
+          );
         }
 
-        // iOS polls every few seconds and re-emits the same number;
-        // only a real change should restart the inactivity timer.
+        _updateWalkSessionFromDisplay(display);
+
         if (changed) {
           _resetInactivityTimer();
           _notifyHomeDashboard();
@@ -300,25 +385,6 @@ class StepCounterPageController extends GetxController {
         errorMessage.value = e.toString();
       },
     );
-
-    // Delay pedestrian stream so TYPE_STEP_COUNTER can register first (some OEMs).
-    if (Platform.isAndroid) {
-      Future.delayed(const Duration(seconds: 3), () {
-        if (!permissionGranted.value) return;
-        _statusSub?.cancel();
-        _statusSub = Pedometer.pedestrianStatusStream.listen(
-          (event) {
-            status.value = event.status;
-            if (event.status.toLowerCase() == 'stopped') {
-              _syncToBackend(force: true);
-            }
-          },
-          onError: (e) {
-            StepCounterDiagnostics.log('pedestrianStatusStream: $e');
-          },
-        );
-      });
-    }
   }
 
   /// New calendar day → forget yesterday's sync/server numbers.
@@ -330,7 +396,90 @@ class StepCounterPageController extends GetxController {
     await StepEngine.maintainDailyState(prefs);
     _serverSteps = 0;
     todaySteps.value = 0;
+    walkSessionActive.value = false;
+    walkSessionLiveSteps.value = 0;
+    walkSessionTodayTotal.value = 0;
+    walkSessionCountToday.value = 0;
+    _walkSessionsToday = [];
     _notifyHomeDashboard(force: true);
+  }
+
+  Future<void> _loadWalkSessionState(SharedPreferences prefs) async {
+    final state = await StepWalkSessionStore.load(prefs);
+    _walkSessionsToday = state.sessions;
+    walkSessionTodayTotal.value = state.trackedTotalToday;
+    walkSessionCountToday.value = state.sessions.length;
+    if (state.active) {
+      _walkSessionBaseline = state.baseline;
+      walkSessionActive.value = true;
+      _walkSessionStartedAt ??= DateTime.now();
+      _updateWalkSessionFromDisplay(displaySteps);
+    } else {
+      walkSessionActive.value = false;
+      walkSessionLiveSteps.value = 0;
+    }
+  }
+
+  void _updateWalkSessionFromDisplay(int display) {
+    if (!walkSessionActive.value) return;
+    walkSessionLiveSteps.value =
+        math.max(0, display - _walkSessionBaseline);
+  }
+
+  Future<void> startWalkSession() async {
+    if (!permissionGranted.value || walkSessionActive.value) return;
+    final prefs = await SharedPreferences.getInstance();
+    await StepWalkSessionStore.ensureToday(prefs);
+    _walkSessionBaseline = displaySteps;
+    _walkSessionStartedAt = DateTime.now();
+    await StepWalkSessionStore.startSession(prefs, _walkSessionBaseline);
+    walkSessionActive.value = true;
+    walkSessionLiveSteps.value = 0;
+  }
+
+  Future<void> stopWalkSession() async {
+    if (!walkSessionActive.value) return;
+    final sessionSteps = walkSessionLiveSteps.value;
+    final started = _walkSessionStartedAt ?? DateTime.now();
+    final prefs = await SharedPreferences.getInstance();
+    await StepWalkSessionStore.stopSession(
+      prefs,
+      sessionSteps: sessionSteps,
+      startedAt: started,
+      endedAt: DateTime.now(),
+    );
+    walkSessionActive.value = false;
+    walkSessionLiveSteps.value = 0;
+    _walkSessionBaseline = 0;
+    _walkSessionStartedAt = null;
+    await _loadWalkSessionState(prefs);
+    unawaited(_syncToBackend(force: true));
+  }
+
+  void _applyRemoteWalkSession(Map<String, dynamic>? row) {
+    if (row == null) return;
+    final tracked = (row['tracked_steps'] as num?)?.toInt();
+    final rawSessions = row['walk_sessions'];
+    final sessions = <WalkSessionRecord>[];
+    if (rawSessions is List) {
+      for (final item in rawSessions) {
+        if (item is Map) {
+          sessions.add(WalkSessionRecord.fromJson(Map<String, dynamic>.from(item)));
+        }
+      }
+    }
+    if (tracked == null && sessions.isEmpty) return;
+    unawaited(
+      SharedPreferences.getInstance().then((prefs) async {
+        if (walkSessionActive.value) return;
+        await StepWalkSessionStore.applyRemoteDay(
+          prefs: prefs,
+          trackedSteps: tracked ?? 0,
+          sessions: sessions,
+        );
+        await _loadWalkSessionState(prefs);
+      }),
+    );
   }
 
   /// Called when the app returns to the foreground: re-reads the counter so
@@ -346,8 +495,17 @@ class StepCounterPageController extends GetxController {
     final prefs = await SharedPreferences.getInstance();
     await _handleDayRollover(prefs);
     try {
-      todaySteps.value = await _tracker.getTodaySteps();
-      await _persistStepsForBackground(prefs);
+      final data = await _stepRepo.refreshTodaySteps();
+      if (StepEngine.isPlausibleDailySteps(data.steps)) {
+        todaySteps.value = StepEngine.clampMonotonicToday(
+          data.steps,
+          todaySteps.value,
+        );
+        todayDistanceMeters.value = data.distanceMeters ?? 0;
+        distanceIsEstimated.value = data.distanceIsEstimated;
+        _reconcileServerWithLocal();
+      }
+      await _persistLocalSnapshot(prefs);
     } catch (_) {}
     await refreshStepData();
   }
@@ -361,11 +519,14 @@ class StepCounterPageController extends GetxController {
 
   String _dateKey(DateTime d) => '${d.year}-${d.month}-${d.day}';
 
-  int _sanitizeServerSteps(int steps) =>
-      StepEngine.isPlausibleDailySteps(steps) ? steps : 0;
+  int _sanitizeServerSteps(int steps) {
+    if (!StepEngine.isPlausibleDisplaySteps(steps)) return 0;
+    if (steps > kMaxTrustedServerSteps) return 0;
+    return steps;
+  }
 
-  /// Writes the current step state to SharedPreferences for background sync.
-  Future<void> _persistStepsForBackground(SharedPreferences prefs) async {
+  /// Writes the current step state locally for display merge + sync.
+  Future<void> _persistLocalSnapshot(SharedPreferences prefs) async {
     final todayKey = _dateKey(DateTime.now());
     final existingBaseDate = prefs.getString(_kBaseDate);
     if (existingBaseDate == null || existingBaseDate.isEmpty) {
@@ -400,6 +561,8 @@ class StepCounterPageController extends GetxController {
         distanceKm: distanceKm,
         calories: calories,
         activeMinutes: activeMinutes,
+        trackedSteps: walkSessionTodayTotal.value,
+        walkSessions: StepWalkSessionStore.sessionsToApi(_walkSessionsToday),
       );
       if (synced) {
         _lastSyncedSteps = steps;
@@ -428,19 +591,36 @@ class StepCounterPageController extends GetxController {
       final service = Get.find<StepCounterService>();
       final remote =
           await service.getStepDataByDate(userId: _userId!, date: date);
-      final remoteSteps = remote?['steps'];
-      if (remoteSteps is num) {
-        final remote = _sanitizeServerSteps(remoteSteps.toInt());
+      _applyRemoteWalkSession(remote);
+      final remoteStepsVal = remote?['steps'];
+      if (remoteStepsVal is num) {
+        final remote = _sanitizeServerSteps(remoteStepsVal.toInt());
         if (remote > _serverSteps) {
           _serverSteps = remote;
           final prefs = await SharedPreferences.getInstance();
           await prefs.setInt(_kServerSteps, _serverSteps);
           await prefs.setString(_kServerStepsDate, _dateKey(now));
-          await prefs.setInt(_kNotificationDisplaySteps, _serverSteps);
-          await prefs.setString(_kNotificationDisplayDate, _dateKey(now));
-          todaySteps.refresh();
+        }
+        final rawLocal = todaySteps.value;
+        final rawRemote = (remote / calibFactor.value).round();
+        if (remote > 0 &&
+            rawRemote > rawLocal &&
+            rawRemote - rawLocal <= kMaxHealthLeadOverSensorCatchUp) {
+          todaySteps.value = StepEngine.clampMonotonicToday(
+            rawRemote,
+            todaySteps.value,
+          );
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setInt(_kLastKnownSteps, todaySteps.value);
+          _notifyHomeDashboard(force: true);
+        } else if (rawLocal < 20 && remote > 0 && remote <= kMaxTrustedServerSteps) {
+          todaySteps.value = StepEngine.clampMonotonicToday(
+            rawRemote,
+            todaySteps.value,
+          );
         }
       }
+      _reconcileServerWithLocal();
     } catch (_) {
       // The local counter remains usable while offline.
     }
@@ -449,25 +629,49 @@ class StepCounterPageController extends GetxController {
 
   Future<void> syncNow() => _syncToBackend(force: true);
 
-  /// Opens system app settings, then re-checks permissions / background service.
+  /// Opens system app / Health Connect settings, then re-checks permissions.
   Future<void> openBackgroundTrackingInSettings() async {
-    await StepCounterPermissions.openBackgroundTrackingSettings();
-    await Future.delayed(const Duration(milliseconds: 500));
+    await StepCounterPermissions.openHealthConnectAppPermissions();
+    await Future.delayed(const Duration(milliseconds: 600));
     await ensureStarted(forcePermissionCheck: true);
   }
 
-  /// Shown when the Steps tab opens and the foreground step service is off.
-  Future<void> showBackgroundEnableDialogIfNeeded(BuildContext context) async {
-    if (!showBackgroundSetupBanner) return;
+  Future<void> openHealthConnectSettings() => openBackgroundTrackingInSettings();
+
+  Future<void> openAppSettingsPage(BuildContext context) async {
+    if (!context.mounted) return;
+    await context.push(Routes.appSettings);
+    if (!context.mounted) return;
+    await restartStepTracking();
+  }
+
+  Future<void> requestHealthPermissions() async {
+    permissionGranted.value =
+        await StepCounterPermissions.requestActivityIfNeeded();
+    permanentlyDenied.value = !permissionGranted.value &&
+        await StepCounterPermissions.isPermanentlyDenied();
+    if (permissionGranted.value) {
+      await restartStepTracking();
+    }
+  }
+
+  /// Android: prompt to install Health Connect when missing.
+  Future<void> showHealthConnectDialogIfNeeded(BuildContext context) async {
+    if (!Platform.isAndroid || healthPlatformReady.value) return;
+    if (!context.mounted) return;
+    if (Get.isRegistered<HomeShellController>()) {
+      if (Get.find<HomeShellController>().currentIndex.value != 2) return;
+    }
     final pal = _Pal.of(context);
-    final enable = await showDialog<bool>(
+    final install = await showDialog<bool>(
       context: context,
       barrierDismissible: true,
+      useRootNavigator: true,
       builder: (ctx) => AlertDialog(
         backgroundColor: pal.card,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
-          'Enable background step tracking?',
+          'Install Health Connect?',
           style: GoogleFonts.poppins(
             fontWeight: FontWeight.w700,
             fontSize: 17,
@@ -475,81 +679,61 @@ class StepCounterPageController extends GetxController {
           ),
         ),
         content: Text(
-          'Steps keep counting when the app is closed. Allow notifications '
-          'and battery settings if Android asks.',
+          'For steps while the app is closed, install Health Connect and allow '
+          'step access. Without it, only limited on-device sensor fallback is used.',
           style: GoogleFonts.poppins(fontSize: 14, color: pal.muted, height: 1.35),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text(
-              'Not now',
-              style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w600,
-                color: pal.muted,
-              ),
-            ),
+            child: Text('Later', style: GoogleFonts.poppins(color: pal.muted)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(
-              'Enable',
-              style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w700,
-                color: pal.ring,
-              ),
-            ),
+            child: Text('Install', style: GoogleFonts.poppins(color: pal.ring)),
           ),
         ],
       ),
     );
-    if (enable != true || !context.mounted) return;
-    if (Platform.isAndroid &&
-        !await StepCounterPermissions.canPostStepForegroundNotification()) {
-      await Permission.notification.request();
-    }
-    await tryEnableBackgroundService();
-    if (!context.mounted) return;
-    if (!bgRunning.value) {
-      await StepCounterPermissions.openBatteryOptimizationSettings();
+    if (install == true) {
+      await _stepRepo.openHealthPlatformInstall();
     }
   }
 
-  Future<void> tryEnableBackgroundService() async {
+  /// Legacy settings tile hook — re-request health permissions.
+  Future<void> onBackgroundServiceToggle(
+    bool enable, {
+    bool openNativeSettingsOnEnable = false,
+  }) async {
+    if (enable) {
+      await requestHealthPermissions();
+      if (openNativeSettingsOnEnable) {
+        await StepCounterPermissions.openNativeBackgroundSetup();
+      }
+    }
+  }
+
+  /// Debug-only: wipe local + server step caches.
+  Future<void> resetStepCounterForTesting() async {
+    if (!kDebugMode) return;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(StepKeys.bgUserDisabled, false);
-    bgUserDisabled.value = false;
-    if (Platform.isAndroid &&
-        !await StepCounterPermissions.canPostStepForegroundNotification()) {
-      await Permission.notification.request();
-    }
-    if (Platform.isAndroid) {
-      await StepCounterPermissions.requestIgnoreBatteryOptimizations(force: true);
-    }
-    await StepBackgroundService.ensureTrackingAfterPermission(optIn: true);
-    bgEnabled.value = true;
-    bgRunning.value = await StepBackgroundService.isRunning();
-    if (Platform.isAndroid) {
-      await AndroidStepSensorHub.instance.switchToBackgroundPollMode();
-    }
-    await catchUp();
+    await prefs.remove(_kServerSteps);
+    await prefs.remove(_kServerStepsDate);
+    await prefs.remove(_kNotificationDisplaySteps);
+    await prefs.remove(_kNotificationDisplayDate);
+    await prefs.remove(_kLastKnownSteps);
+    await prefs.setBool(StepKeys.baseInitialized, false);
+    await prefs.remove(StepKeys.lastRawSteps);
+    await prefs.remove(StepKeys.carrySteps);
+    _serverSteps = 0;
+    _lastSyncedSteps = -1;
+    todaySteps.value = 0;
+    errorMessage.value = null;
+    await StepEngine.writeDisplayCache(prefs, 0);
+    await restartStepTracking();
+    _notifyHomeDashboard(force: true);
   }
 
-  /// Toggle on the Steps page — re-requests Android permissions then starts service.
-  Future<void> onBackgroundServiceToggle(bool enable) async {
-    if (!enable) {
-      await toggleBackgroundTracking();
-      return;
-    }
-    await tryEnableBackgroundService();
-  }
-
-  Future<void> openBackgroundServiceSettings() async {
-    await openBackgroundTrackingInSettings();
-  }
-
-  /// Clears Android baseline (long-press sensor indicator). First sensor tick
-  /// re-anchors; walk a few steps after reset.
   Future<void> resetAndroidStepBaseline() async {
     if (!Platform.isAndroid) return;
     final prefs = await SharedPreferences.getInstance();
@@ -557,9 +741,7 @@ class StepCounterPageController extends GetxController {
     await prefs.remove(StepKeys.lastRawSteps);
     await prefs.remove(StepKeys.carrySteps);
     StepCounterDiagnostics.log('Android step baseline cleared');
-    await AndroidStepSensorHub.instance.stop();
-    _started = false;
-    await ensureStarted(forcePermissionCheck: true);
+    await restartStepTracking();
   }
 
   Future<void> editGoal(BuildContext context) async {
@@ -697,72 +879,18 @@ class StepCounterPageController extends GetxController {
     }
   }
 
-  Future<void> _ensureBackgroundTracking(SharedPreferences prefs) async {
-    if (prefs.getBool(StepKeys.bgUserDisabled) ?? false) return;
-    await StepBackgroundService.ensureTrackingAfterPermission(optIn: true);
-    bgEnabled.value = true;
-    bgRunning.value = await StepBackgroundService.isRunning();
+  Future<void> restartStepTracking() async {
+    _stepSub?.cancel();
+    _started = false;
+    await ensureStarted(forcePermissionCheck: true);
   }
 
-  Future<void> toggleBackgroundTracking() async {
-    if (bgEnabled.value && bgRunning.value) {
-      await StepBackgroundService.stop();
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(StepKeys.bgUserDisabled, true);
-      bgUserDisabled.value = true;
-      bgEnabled.value = false;
-      bgRunning.value = false;
-      if (Platform.isAndroid) {
-        await AndroidStepSensorHub.instance.ensureListening();
-      }
-      return;
+  Future<void> onStepsPageVisible(BuildContext context) async {
+    if (!permissionGranted.value) return;
+    if (Platform.isAndroid && !healthPlatformReady.value) {
+      unawaited(showHealthConnectDialogIfNeeded(context));
     }
-    if (!await StepCounterPermissions.isActivityGranted()) {
-      final ok = await StepCounterPermissions.requestActivityIfNeeded();
-      if (!ok) {
-        errorMessage.value = Platform.isIOS
-            ? 'Motion & Fitness permission is required.'
-            : 'Activity recognition permission is required.';
-        return;
-      }
-    }
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(StepKeys.bgUserDisabled, false);
-    bgUserDisabled.value = false;
-    if (Platform.isAndroid &&
-        !await StepCounterPermissions.canPostStepForegroundNotification()) {
-      await Permission.notification.request();
-    }
-    if (Platform.isAndroid) {
-      await StepCounterPermissions.requestIgnoreBatteryOptimizations(force: true);
-    }
-    await StepBackgroundService.start();
-    bgEnabled.value = true;
-    bgRunning.value = await StepBackgroundService.isRunning();
-    await _persistStepsForBackground(prefs);
-    if (Platform.isAndroid) {
-      await AndroidStepSensorHub.instance.switchToBackgroundPollMode();
-    }
-  }
-
-  Future<void> editBackgroundConfig(BuildContext context) async {
-    final saved = await showAppModalBottomSheet<_BackgroundStepConfig>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _BackgroundConfigSheet(
-        initialSyncMinutes: bgSyncMinutes.value,
-        initialMinSyncStepDelta: bgMinSyncStepDelta.value,
-      ),
-    );
-    if (saved == null) return;
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_kBgSyncMinutes, saved.syncMinutes);
-    await prefs.setInt(_kBgMinSyncStepDelta, saved.minSyncStepDelta);
-    bgSyncMinutes.value = saved.syncMinutes;
-    bgMinSyncStepDelta.value = saved.minSyncStepDelta;
-    StepBackgroundService.notifySettingsChanged();
+    await catchUp();
   }
 
   @override
@@ -772,15 +900,9 @@ class StepCounterPageController extends GetxController {
     _syncTimer?.cancel();
     _inactivityTimer?.cancel();
     _sensorStatusTimer?.cancel();
-    final shouldNotifyBg = bgEnabled.value && bgRunning.value;
-    unawaited(_syncToBackend(force: true).then((_) async {
-      if (!shouldNotifyBg) return;
-      final prefs = await SharedPreferences.getInstance();
-      await _persistStepsForBackground(prefs);
-      StepBackgroundService.notifyPageClosed();
-    }));
+    unawaited(_syncToBackend(force: true));
     _stepSub?.cancel();
-    _statusSub?.cancel();
+    _pedestrianSub?.cancel();
     super.onClose();
   }
 }
@@ -832,12 +954,17 @@ class _StepCounterPageState extends State<StepCounterPage>
       if (!mounted) return;
       _ctrl.wireHomeDashboardRefresh();
       await _ctrl.ensureStarted();
+      if (!mounted) return;
+      await _ctrl.onStepsPageVisible(context);
     });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (mounted) {
+      HomeShellController.dismissTabOverlays(context);
+    }
     super.dispose();
   }
 
@@ -845,7 +972,8 @@ class _StepCounterPageState extends State<StepCounterPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Back from background / terminated-and-reopened / system Settings.
     if (state == AppLifecycleState.resumed) {
-      _ctrl.catchUp();
+      unawaited(_ctrl.catchUp());
+      unawaited(_ctrl.restartStepTracking());
     }
   }
 
@@ -859,8 +987,12 @@ class _StepCounterPageState extends State<StepCounterPage>
     final pal = _Pal.of(context);
     return PopScope(
       canPop: false,
-      onPopInvoked: (didPop) async {
+      onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
+        if (Get.isRegistered<HomeShellController>()) {
+          await Get.find<HomeShellController>().handleShellSystemBack(context);
+          return;
+        }
         final shouldExit = await showExitConfirmationDialog(context);
         if (shouldExit == true) {
           await _ctrl.syncNow();
@@ -882,8 +1014,10 @@ class _StepCounterPageState extends State<StepCounterPage>
           }
           if (!_ctrl.permissionGranted.value) {
             return _PermissionDeniedView(
-              onRetry: () => _ctrl.ensureStarted(forcePermissionCheck: true),
-              onOpenSettings: _ctrl.openBackgroundTrackingInSettings,
+              onRequestAccess: () => _ctrl.requestHealthPermissions(),
+              onOpenHealthConnect: Platform.isAndroid
+                  ? _ctrl.openHealthConnectSettings
+                  : null,
             );
           }
           if (_ctrl.errorMessage.value != null) {
@@ -935,8 +1069,8 @@ class _StepCounterPageState extends State<StepCounterPage>
                       children: [
                         Positioned(
                           top: 0,
-                          right: 0,
-                          child: _SensorStatusDot(ctrl: _ctrl),
+                          left: 0,
+                          child: _ActivityMotionBadge(ctrl: _ctrl, pal: pal),
                         ),
                         Column(
                       children: [
@@ -1056,7 +1190,7 @@ class _StepCounterPageState extends State<StepCounterPage>
                                 color: pal.distance,
                                 value:
                                     '${_ctrl.distanceKm.toStringAsFixed(1)} km',
-                                label: 'Distance',
+                                label: _ctrl.distanceLabel,
                               ),
                             ),
                             Expanded(
@@ -1084,43 +1218,50 @@ class _StepCounterPageState extends State<StepCounterPage>
                     ),
                   ),
                   const SizedBox(height: 16),
-                  if (_ctrl.backgroundServiceWarningVisible)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: _BackgroundServiceWarningCard(
+                  if (_ctrl.permissionGranted.value)
+                    Obx(
+                      () => _WalkSessionCard(
                         pal: pal,
-                        onOpenSettings: _ctrl.openBackgroundServiceSettings,
-                        onEnable: _ctrl.tryEnableBackgroundService,
+                        active: _ctrl.walkSessionActive.value,
+                        liveSteps: _ctrl.walkSessionLiveSteps.value,
+                        todayTracked: _ctrl.walkSessionTodayTotal.value,
+                        sessionCount: _ctrl.walkSessionCountToday.value,
+                        onStart: _ctrl.startWalkSession,
+                        onStop: _ctrl.stopWalkSession,
                       ),
                     ),
-                  if (Platform.isIOS && _ctrl.permissionGranted.value)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: _IosStepTrackingInfoCard(pal: pal),
+                  if (kDebugMode) ...[
+                    const SizedBox(height: 12),
+                    _ActionTile(
+                      title: 'Reset step data (testing)',
+                      subtitle: 'Clears local + server step cache for today',
+                      icon: Icons.restart_alt_rounded,
+                      onTap: () async {
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('Reset step counter?'),
+                            content: const Text(
+                              'Testing only: clears cached steps and re-binds the sensor.',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: const Text('Cancel'),
+                              ),
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: const Text('Reset'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (ok == true) {
+                          await _ctrl.resetStepCounterForTesting();
+                        }
+                      },
                     ),
-                  // ---------------- Action tiles ----------------
-                  _ActionTile(
-                    title: 'Daily Goal',
-                    subtitle: 'Current target: $goal steps',
-                    icon: Icons.flag_rounded,
-                    onTap: () => _ctrl.editGoal(context),
-                  ),
-                  const SizedBox(height: 12),
-                  _ActionTile(
-                    title: 'Calibration',
-                    subtitle:
-                        'Sensitivity: ${(100 * _ctrl.calibFactor.value).toStringAsFixed(0)}%',
-                    icon: Icons.tune_rounded,
-                    onTap: () => _ctrl.calibrate(context),
-                  ),
-                  const SizedBox(height: 12),
-                  _ActionTile(
-                    title: 'Background Fine Tune',
-                    subtitle:
-                        'Sync ${_ctrl.bgSyncMinutes.value}m • Delta ${_ctrl.bgMinSyncStepDelta.value}',
-                    icon: Icons.settings_suggest_rounded,
-                    onTap: () => _ctrl.editBackgroundConfig(context),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -1132,38 +1273,196 @@ class _StepCounterPageState extends State<StepCounterPage>
 }
 
 // ===========================================================================
-// SENSOR STATUS (Android debug)
+// TRACKED WALK SESSION (start / stop — separate from all-day total)
 // ===========================================================================
-class _SensorStatusDot extends StatelessWidget {
-  const _SensorStatusDot({required this.ctrl});
+class _WalkSessionCard extends StatelessWidget {
+  const _WalkSessionCard({
+    required this.pal,
+    required this.active,
+    required this.liveSteps,
+    required this.todayTracked,
+    required this.sessionCount,
+    required this.onStart,
+    required this.onStop,
+  });
+
+  final _Pal pal;
+  final bool active;
+  final int liveSteps;
+  final int todayTracked;
+  final int sessionCount;
+  final VoidCallback onStart;
+  final VoidCallback onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final sessionSteps = active ? liveSteps : 0;
+    final totalTrackedToday = todayTracked + (active ? liveSteps : 0);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      decoration: BoxDecoration(
+        color: pal.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: active ? pal.ring.withValues(alpha: 0.45) : pal.border,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: pal.shadow,
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.play_circle_outline_rounded, color: pal.ring, size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Tracked walk',
+                  style: GoogleFonts.poppins(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: pal.text,
+                  ),
+                ),
+              ),
+              if (active)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: pal.ring.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    'Recording',
+                    style: GoogleFonts.poppins(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: pal.ring,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Daily total above keeps counting all day. Start when you want steps for this walk only.',
+            style: GoogleFonts.poppins(
+              fontSize: 12,
+              color: pal.muted,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '$sessionSteps',
+                style: GoogleFonts.poppins(
+                  fontSize: 36,
+                  fontWeight: FontWeight.w700,
+                  color: pal.text,
+                  height: 1,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  active ? 'this session' : 'last session',
+                  style: GoogleFonts.poppins(fontSize: 13, color: pal.muted),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Today tracked: $totalTrackedToday steps · $sessionCount session${sessionCount == 1 ? '' : 's'}',
+            style: GoogleFonts.poppins(fontSize: 12, color: pal.muted),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: active ? null : onStart,
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: const Text('Start'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: pal.ring,
+                    side: BorderSide(color: pal.ring.withValues(alpha: 0.6)),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: active ? onStop : null,
+                  icon: const Icon(Icons.stop_rounded),
+                  label: const Text('Stop'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: pal.active,
+                    disabledBackgroundColor: pal.track,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ===========================================================================
+// WALKING / STANDING (step delta detects motion)
+// ===========================================================================
+class _ActivityMotionBadge extends StatelessWidget {
+  const _ActivityMotionBadge({required this.ctrl, required this.pal});
 
   final StepCounterPageController ctrl;
+  final _Pal pal;
 
   @override
   Widget build(BuildContext context) {
     return Obx(() {
-      final receiving = ctrl.sensorReceiving.value;
-      final dotColor =
-          receiving ? const Color(0xFF22C55E) : const Color(0xFFEF4444);
+      final state = ctrl.motionState.value;
+      final walking = state == StepMotionState.walking;
       return GestureDetector(
         onLongPress: Platform.isAndroid ? ctrl.resetAndroidStepBaseline : null,
-        child: Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(
-            color: dotColor,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.9),
-              width: 1.5,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              walking ? Icons.directions_walk_rounded : Icons.emoji_people_rounded,
+              size: 40,
+              color: (walking || state == StepMotionState.standing)
+                  ? pal.ring
+                  : pal.muted,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: dotColor.withValues(alpha: 0.5),
-                blurRadius: 6,
+            const SizedBox(height: 2),
+            Text(
+              walking
+                  ? 'Walking'
+                  : state == StepMotionState.standing
+                      ? 'Standing'
+                      : 'Detecting…',
+              style: GoogleFonts.poppins(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: pal.muted,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     });
@@ -1349,133 +1648,13 @@ class _ActionTile extends StatelessWidget {
   }
 }
 
-class _BackgroundServiceWarningCard extends StatelessWidget {
-  const _BackgroundServiceWarningCard({
-    required this.pal,
-    required this.onOpenSettings,
-    required this.onEnable,
-  });
-
-  final _Pal pal;
-  final Future<void> Function() onOpenSettings;
-  final Future<void> Function() onEnable;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF3E0),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFFFB74D)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.warning_amber_rounded, color: Color(0xFFE65100)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Background service is not enabled',
-                  style: GoogleFonts.poppins(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: pal.text,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Steps may stop updating when the app is closed. Turn on the '
-            'background service below or open Settings to allow notifications '
-            'and battery access, then try again.',
-            style: GoogleFonts.poppins(
-              fontSize: 12,
-              color: pal.muted,
-              height: 1.35,
-            ),
-          ),
-          const SizedBox(height: 12),
-          ElevatedButton(
-            onPressed: () => onOpenSettings(),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: pal.ring,
-              foregroundColor: AppColors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: Text(
-              'Open Settings',
-              style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13),
-            ),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton(
-            onPressed: () => onEnable(),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: pal.text,
-              side: BorderSide(color: pal.border),
-            ),
-            child: Text(
-              'Try enable again',
-              style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _IosStepTrackingInfoCard extends StatelessWidget {
-  const _IosStepTrackingInfoCard({required this.pal});
-
-  final _Pal pal;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: pal.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: pal.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'How steps work on iPhone',
-            style: GoogleFonts.poppins(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: pal.text,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Steps are read from Motion & Fitness (CoreMotion) while the app is '
-            'open and when you return to the app. iOS does not allow continuous '
-            'counting after force-quit; your steps are not lost and catch up on next open.',
-            style: GoogleFonts.poppins(fontSize: 12, color: pal.muted, height: 1.35),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _PermissionDeniedView extends StatelessWidget {
-  final VoidCallback onRetry;
-  final Future<void> Function()? onOpenSettings;
-  const _PermissionDeniedView({required this.onRetry, this.onOpenSettings});
+  final Future<void> Function() onRequestAccess;
+  final Future<void> Function()? onOpenHealthConnect;
+  const _PermissionDeniedView({
+    required this.onRequestAccess,
+    this.onOpenHealthConnect,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1494,8 +1673,8 @@ class _PermissionDeniedView extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               Platform.isIOS
-                  ? 'Motion & Fitness Permission Required'
-                  : 'Activity Permission Required',
+                  ? 'Health Permission Required'
+                  : 'Step Access Required',
               textAlign: TextAlign.center,
               style: GoogleFonts.poppins(
                 fontSize: 18,
@@ -1506,8 +1685,10 @@ class _PermissionDeniedView extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               Platform.isIOS
-                  ? 'Please allow Motion & Fitness access so the step counter can read your steps'
-                  : 'Please grant activity recognition permission to use the step counter',
+                  ? 'Tap below to allow Apple Health to share your step count.'
+                  : 'First allow physical activity, then approve Steps for Eka Life Yoga '
+                      'in the Health Connect screen. If you already allowed Steps there, '
+                      'tap “Open Health Connect” and confirm Eka Life Yoga is on.',
               textAlign: TextAlign.center,
               style: GoogleFonts.poppins(fontSize: 14, color: pal.muted),
             ),
@@ -1522,13 +1703,13 @@ class _PermissionDeniedView extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              onPressed: onRetry,
+              onPressed: () => onRequestAccess(),
               child: Text(
-                'Try again',
+                Platform.isIOS ? 'Allow Health Access' : 'Allow Step Access',
                 style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
               ),
             ),
-            if (onOpenSettings != null) ...[
+            if (onOpenHealthConnect != null) ...[
               const SizedBox(height: 12),
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
@@ -1540,11 +1721,9 @@ class _PermissionDeniedView extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                onPressed: () => onOpenSettings!(),
+                onPressed: () => onOpenHealthConnect!(),
                 child: Text(
-                  Platform.isIOS
-                      ? 'Enable Motion & Fitness in Settings'
-                      : 'Enable background tracking in Settings',
+                  'Open Health Connect Settings',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.poppins(
                     fontWeight: FontWeight.w600,
@@ -1621,153 +1800,6 @@ class _ErrorView extends StatelessWidget {
 // ===========================================================================
 // BOTTOM SHEETS
 // ===========================================================================
-class _BackgroundStepConfig {
-  final int syncMinutes;
-  final int minSyncStepDelta;
-
-  const _BackgroundStepConfig({
-    required this.syncMinutes,
-    required this.minSyncStepDelta,
-  });
-}
-
-class _BackgroundConfigSheet extends StatelessWidget {
-  final int initialSyncMinutes;
-  final int initialMinSyncStepDelta;
-
-  const _BackgroundConfigSheet({
-    required this.initialSyncMinutes,
-    required this.initialMinSyncStepDelta,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final syncMinutes = initialSyncMinutes.clamp(1, 60).toInt().obs;
-    final minSyncStepDelta = initialMinSyncStepDelta.clamp(0, 1000).toInt().obs;
-
-    return Obx(
-      () => Container(
-        decoration: BoxDecoration(
-          color: StepCounterTheme.sheetSurface(context),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Text(
-                  'Background Fine Tune',
-                  style: GoogleFonts.poppins(
-                    fontWeight: FontWeight.w700,
-                    color: StepCounterTheme.headingText(context),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              _ConfigSlider(
-                title: 'Backend sync interval',
-                valueLabel: '${syncMinutes.value} min',
-                value: syncMinutes.value.toDouble(),
-                min: 1,
-                max: 60,
-                divisions: 59,
-                onChanged: (v) => syncMinutes.value = v.round(),
-              ),
-              _ConfigSlider(
-                title: 'Minimum sync change',
-                valueLabel: '${minSyncStepDelta.value} steps',
-                value: minSyncStepDelta.value.toDouble(),
-                min: 0,
-                max: 1000,
-                divisions: 20,
-                onChanged: (v) => minSyncStepDelta.value = v.round(),
-              ),
-              const SizedBox(height: 12),
-              AppButtonTheme.sheetDualActions(
-                context: context,
-                onCancel: () => Navigator.pop(context),
-                onConfirm: () => Navigator.pop(
-                  context,
-                  _BackgroundStepConfig(
-                    syncMinutes: syncMinutes.value,
-                    minSyncStepDelta: minSyncStepDelta.value,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ConfigSlider extends StatelessWidget {
-  final String title;
-  final String valueLabel;
-  final double value;
-  final double min;
-  final double max;
-  final int divisions;
-  final ValueChanged<double> onChanged;
-
-  const _ConfigSlider({
-    required this.title,
-    required this.valueLabel,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.divisions,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                title,
-                style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w600,
-                  color: StepCounterTheme.headingText(context),
-                ),
-              ),
-            ),
-            Text(
-              valueLabel,
-              style: GoogleFonts.poppins(
-                color: StepCounterTheme.mutedText(context),
-              ),
-            ),
-          ],
-        ),
-        SliderTheme(
-          data: SliderThemeData(
-            activeTrackColor: StepCounterTheme.primaryAccent(context),
-            inactiveTrackColor: StepCounterTheme.border(context),
-            thumbColor: StepCounterTheme.primaryAccent(context),
-          ),
-          child: Slider(
-            value: value,
-            min: min,
-            max: max,
-            divisions: divisions,
-            onChanged: onChanged,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _SensitivitySheet extends StatelessWidget {
   final double initialFactor;
   final int rawSteps;

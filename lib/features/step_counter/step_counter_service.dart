@@ -22,6 +22,8 @@ class StepCounterService extends GetxService {
     required double distanceKm,
     required double calories,
     required int activeMinutes,
+    int? trackedSteps,
+    List<Map<String, dynamic>>? walkSessions,
   }) async {
     try {
       await SessionAuthGate.ensureFreshAccessToken();
@@ -36,6 +38,8 @@ class StepCounterService extends GetxService {
           'distance_km': distanceKm,
           'calories': calories,
           'active_minutes': activeMinutes,
+          if (trackedSteps != null) 'tracked_steps': trackedSteps,
+          if (walkSessions != null) 'walk_sessions': walkSessions,
         },
       );
       await _api.post(req, protected: true);

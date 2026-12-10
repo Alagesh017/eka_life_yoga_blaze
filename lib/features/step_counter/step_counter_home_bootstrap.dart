@@ -31,7 +31,7 @@ class StepCounterHomeBootstrap {
     try {
       final ctrl = controller();
       ctrl.wireHomeDashboardRefresh();
-      await ctrl.ensureStarted();
+      await ctrl.ensureStarted(forceRefresh: true);
     } finally {
       _inFlight = false;
     }

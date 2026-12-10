@@ -1,6 +1,11 @@
 # Production ProGuard rules — extend when enabling R8 minify on release builds.
 -keep class com.dce.educer.** { *; }
 
+# Step counter background tracking (flutter_background_service)
+-keep class id.flutter.flutter_background_service.** { *; }
+-keep class id.flutter.** { *; }
+-keepattributes *Annotation*
+
 # MediaPipe Tasks (pose landmarker) — JNI + generated task APIs must not be stripped/obfuscated.
 -keep public interface com.google.mediapipe.framework.* { public *; }
 -keep public class com.google.mediapipe.framework.Packet {

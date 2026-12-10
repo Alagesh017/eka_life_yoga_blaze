@@ -1,8 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:go_router/go_router.dart';
+
+import '../../../widgets/common_widgets/exit_confirmation_dialog.dart';
+import '../../../features/yoga/bindings/yoga_bindings.dart';
 
 import '../config/globals.dart';
 import '../http_client_interface/api_client.dart';
@@ -21,6 +25,8 @@ import '../../../features/workout_time/view/workout_time_page.dart';
 
 /// State for the main tab shell (yoga home + floating bottom nav + drawer).
 class HomeShellController extends GetxController {
+  static const int tabCount = 5;
+
   final GlobalKey<ScaffoldState> shellScaffoldKey = GlobalKey<ScaffoldState>();
   final RxBool isEndDrawerOpen = false.obs;
 
@@ -38,6 +44,21 @@ class HomeShellController extends GetxController {
   bool workoutPopupChecked = false;
   bool _shellSetupDone = false;
   DateTime? _lastOrgStaffContextSync;
+
+  @override
+  void onInit() {
+    super.onInit();
+    YogaBindings.registerServices();
+    YogaBindings.registerControllers();
+  }
+
+  /// Closes dialogs / bottom sheets opened from a tab so the shell stays tappable.
+  static void dismissTabOverlays(BuildContext? context) {
+    if (context == null) return;
+    final navigator = Navigator.maybeOf(context);
+    if (navigator == null) return;
+    navigator.popUntil((route) => route is! PopupRoute);
+  }
 
   /// Runs once per shell session (not on every tab / theme rebuild).
   void runShellSetupOnce(BuildContext context) {
@@ -60,9 +81,24 @@ class HomeShellController extends GetxController {
   }
 
   void onNavTap(int i) {
+    if (i == currentIndex.value) return;
+    dismissTabOverlays(shellScaffoldKey.currentContext);
+    FocusManager.instance.primaryFocus?.unfocus();
     currentIndex.value = i;
     if (i == 0) {
       unawaited(refreshHomeDashboard());
+    }
+  }
+
+  /// System back: non-Yoga tabs return to Yoga; Yoga tab shows exit confirm.
+  Future<void> handleShellSystemBack(BuildContext context) async {
+    if (currentIndex.value != 0) {
+      openTab(0);
+      return;
+    }
+    final shouldExit = await showExitConfirmationDialog(context);
+    if (shouldExit == true) {
+      SystemNavigator.pop();
     }
   }
 
@@ -98,14 +134,17 @@ class HomeShellController extends GetxController {
   }
 
   void syncFromRoute(BuildContext context) {
-    final currentRoute = GoRouterState.of(context).uri.toString();
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return;
+
+    final currentRoute = router.state.uri.toString();
     if (lastRoute == currentRoute) return;
     lastRoute = currentRoute;
 
-    final tabParam = GoRouterState.of(context).uri.queryParameters['tab'];
+    final tabParam = router.state.uri.queryParameters['tab'];
     if (tabParam == null) return;
     final tabIndex = int.tryParse(tabParam);
-    if (tabIndex != null && tabIndex >= 0 && tabIndex < pages.length) {
+    if (tabIndex != null && tabIndex >= 0 && tabIndex < tabCount) {
       currentIndex.value = tabIndex;
       if (tabIndex == 0) {
         unawaited(refreshHomeDashboard());

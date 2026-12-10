@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../yoga/camera_view/services/yoga_camera_launcher.dart';
+import 'helpers/yoga_pose_routine_start_guard.dart';
 import '../../yoga/yoga_sequence/yoga_sequence_config.dart';
 import '../controller/home_controller.dart';
 import '../controller/routinedetail_controller.dart';
@@ -151,7 +152,23 @@ class _RoutineDetailPageState extends State<RoutineDetailPage> {
     final allNames = _detail.allYogaNames;
     final detail = yogaId != null ? _detail.yogaDetails[yogaId] : null;
     final met = (detail?['met'] ?? detail?['met_value'] ?? 3.0) as num;
-  final img = (detail?['image_path'] ?? detail?['imagePath'] ?? '').toString();
+    final img = (detail?['image_path'] ?? detail?['imagePath'] ?? '').toString();
+
+    final setCount = sets is int ? sets : int.tryParse('$sets') ?? 1;
+    final holdSeconds =
+        seconds is int ? seconds : int.tryParse('$seconds') ?? 20;
+    final allowed = await YogaPoseRoutineStartGuard.ensureCanStart(
+      context: context,
+      routineId: widget.routineId,
+      scheduledPose: YogaPoseRoutineStartGuard.scheduledPoseFromDetail(
+        yogaId: yogaId,
+        sets: setCount,
+        seconds: holdSeconds,
+        yogaName: title,
+        yogaCodeId: yogaId,
+      ),
+    );
+    if (!allowed || !context.mounted) return;
 
     await launchYogaCamera(
       YogaExerciseLaunchArgs(

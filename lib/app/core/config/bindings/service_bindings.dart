@@ -6,7 +6,10 @@ import '../../../../features/home/bindings/home_bindings.dart';
 import '../../../../features/profile_completion/bindings/profile_completion_bindings.dart';
 import '../../../../features/user_profile/bindings/user_profile_bindings.dart';
 import '../../../../features/yoga/bindings/yoga_bindings.dart';
+import '../../services/app_lifecycle_service.dart';
 import '../../services/connectivity_service.dart';
+import '../../../../features/step_counter/step_counter_service.dart';
+import '../../http_client_interface/api_client.dart';
 
 /// App-wide services (API client, token storage, repositories).
 class ServiceBindings extends Bindings {
@@ -19,6 +22,8 @@ class ServiceBindings extends Bindings {
     );
     Get.find<ConnectivityService>().init();
 
+    Get.put<AppLifecycleService>(AppLifecycleService(), permanent: true);
+    Get.find<AppLifecycleService>().init();
 
     // ── Feature services (add as you port from Educer-MainApp) ────────────
     AuthBindings.registerServices();
@@ -27,5 +32,10 @@ class ServiceBindings extends Bindings {
     ProfileCompletionBindings.registerServices();
     UserProfileBindings.registerServices();
     YogaBindings.registerServices();
+
+    Get.lazyPut<StepCounterService>(
+      () => StepCounterService(Get.find<APIClient>()),
+      fenix: true,
+    );
   }
 }

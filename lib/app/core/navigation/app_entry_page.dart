@@ -5,7 +5,7 @@ import '../../../features/boarding/view/boarding_page.dart';
 import '../../../features/login/view/login_page.dart';
 import '../../../features/profile_completion/bindings/profile_completion_bindings.dart';
 import '../../../features/profile_completion/navigation/profile_completion_navigation.dart';
-import '../../../features/shell/home_shell_page.dart';
+import '../../../features/yoga/home_screen.dart';
 
 /// Chooses the first screen after splash: onboarding → login → profile → home.
 class AppEntryPage extends StatelessWidget {
@@ -34,7 +34,7 @@ class AppEntryPage extends StatelessWidget {
       });
       return const _ProfileFlowBootstrap();
     }
-    return const HomeShellPage();
+    return const HomeScreen();
   }
 }
 

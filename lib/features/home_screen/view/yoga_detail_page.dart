@@ -9,6 +9,7 @@ import '../../../styles/themes/app_colors.dart';
 import 'helpers/home_screen_theme.dart';
 import '../../../widgets/drawer/view/drawer_view.dart';
 import '../../yoga/camera_view/services/yoga_camera_launcher.dart';
+import 'helpers/yoga_pose_routine_start_guard.dart';
 import '../../yoga/yoga_sequence/yoga_sequence_config.dart';
 import '../../yoga/yoga_page/controller/yoga_controller.dart';
 import '../controller/yoga_detail_controller.dart';
@@ -944,6 +945,29 @@ class YogaDetailPage extends StatelessWidget {
                                                   (poseData['seconds']
                                                       as int?) ??
                                                   20;
+
+                                              if (routineId != null) {
+                                                final allowed =
+                                                    await YogaPoseRoutineStartGuard
+                                                        .ensureCanStart(
+                                                  context: context,
+                                                  routineId: routineId!,
+                                                  scheduledPose:
+                                                      YogaPoseRoutineStartGuard
+                                                          .scheduledPoseFromDetail(
+                                                    yogaId: yogaId,
+                                                    sets: poseSets,
+                                                    seconds: poseSeconds,
+                                                    yogaName: poseData['title']
+                                                        as String?,
+                                                    categoryId: categoryId,
+                                                    yogaCodeId: yogaCodeId,
+                                                  ),
+                                                );
+                                                if (!allowed || !context.mounted) {
+                                                  return;
+                                                }
+                                              }
 
                                               await launchYogaCamera(
                                                 YogaExerciseLaunchArgs(

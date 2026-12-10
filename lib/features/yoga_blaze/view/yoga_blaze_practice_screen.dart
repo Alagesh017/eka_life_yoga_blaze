@@ -18,6 +18,7 @@ import '../camera/yoga_blaze_camera_bootstrap.dart';
 import '../camera/yoga_blaze_camera_ops.dart';
 import '../camera/yoga_blaze_camera_preview.dart';
 import '../session/yoga_blaze_activity_logger.dart';
+import '../session/yoga_blaze_routine_progress.dart';
 import '../session/yoga_blaze_session_advance.dart';
 import '../../yoga/camera_view/utils/android_camera_tuning.dart';
 import '../settings/screen_wake.dart';
@@ -122,6 +123,7 @@ class _YogaBlazePracticeScreenState extends State<YogaBlazePracticeScreen> {
   late final String _imageUrl;
   bool _practiceStarted = false;
   bool _activityLogged = false;
+  bool _activityEnterLogged = false;
 
   @override
   void initState() {
@@ -138,16 +140,45 @@ class _YogaBlazePracticeScreenState extends State<YogaBlazePracticeScreen> {
       ..reset();
     YogaBindings.registerServices();
     YogaBindings.registerControllers();
+    YogaBlazeActivityLogger.clearSessionKey(widget.launchArgs);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_logActivityOnEnter());
+    });
     unawaited(YogaScreenWake.acquire());
   }
 
-  Future<void> _logActivityOnExit() async {
-    if (_activityLogged || !_practiceStarted) return;
-    _activityLogged = true;
-    await YogaBlazeActivityLogger.logAttemptOnExit(
+  Future<void> _logActivityOnEnter() async {
+    if (_activityEnterLogged) return;
+    _activityEnterLogged = true;
+    await YogaBlazeActivityLogger.logAttemptOnEnter(
       args: widget.launchArgs,
       yogaId: widget.yogaId ?? widget.yogaCodeId,
     );
+  }
+
+  Future<void> _logActivityOnExit() async {
+    if (_activityLogged) return;
+    _activityLogged = true;
+
+    final hold = Calculation.timer.elapsed.inSeconds;
+    if (widget.launchArgs.routineId != null &&
+        _practiceStarted &&
+        hold >= 5) {
+      await YogaBlazeRoutineProgress.markCurrentSet(
+        args: widget.launchArgs,
+        currentYogaId: widget.yogaId ?? widget.yogaCodeId,
+        currentSet: _currentSet,
+        totalSets: _totalSets,
+      );
+    }
+
+    if (_practiceStarted) {
+      await YogaBlazeActivityLogger.logAttemptOnExit(
+        args: widget.launchArgs,
+        yogaId: widget.yogaId ?? widget.yogaCodeId,
+        force: true,
+      );
+    }
   }
 
   @override
@@ -177,6 +208,8 @@ class _YogaBlazePracticeScreenState extends State<YogaBlazePracticeScreen> {
       await YogaBlazeSessionAdvance.advanceToNextSet(
         args: widget.launchArgs,
         currentYogaId: widget.yogaId ?? widget.yogaCodeId,
+        currentSet: _currentSet,
+        totalSets: _totalSets,
       );
       if (!mounted) return;
       setState(() => _currentSet++);

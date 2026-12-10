@@ -3,7 +3,7 @@ import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../shell/home_shell_page.dart';
+import '../../yoga/home_screen.dart';
 
 /// Placeholder until first-time registration screens are ported from Educer.
 class CompleteProfilePage extends StatelessWidget {
@@ -46,7 +46,7 @@ class CompleteProfilePage extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                onPressed: () => Get.offAll(() => const HomeShellPage()),
+                onPressed: () => Get.offAll(() => const HomeScreen()),
                 child: const Text('Continue to Home (temporary)'),
               ),
             ),

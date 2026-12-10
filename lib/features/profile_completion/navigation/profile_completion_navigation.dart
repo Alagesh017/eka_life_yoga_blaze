@@ -8,7 +8,7 @@ import '../../bmrcalculation/view/bmrcalculation_page.dart';
 import '../../bodyshapepage/view/body_shape_page.dart';
 import '../../heightweight/view/avatar_selector.dart';
 import '../../select_dates_page/view/select_page_view.dart';
-import '../../shell/home_shell_page.dart';
+import '../../yoga/home_screen.dart';
 import '../profile_completion_progress.dart';
 
 class ProfileCompletionNavigation {
@@ -107,6 +107,6 @@ class ProfileCompletionNavigation {
     await ProfileCompletionProgress.clearProgress();
     await Globals.sharedPreferences.setBool('first_time_user', false);
     await Globals.sharedPreferences.setBool('isLoggedIn', true);
-    Get.offAll(() => const HomeShellPage());
+    Get.offAll(() => const HomeScreen());
   }
 }

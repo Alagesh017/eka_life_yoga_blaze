@@ -22,6 +22,9 @@ import 'helpers/home_routine_detail_opener.dart';
 import 'helpers/home_share_preview_opener.dart';
 import 'helpers/home_screen_utils.dart';
 import '../../../app/core/org/org_membership_prefs.dart';
+import '../../../app/core/shell/home_shell_controller.dart';
+import '../../../widgets/custom_appbar.dart';
+import '../../yoga/bindings/yoga_bindings.dart';
 
 final String routinesEndpoint = '${EnvConfig.baseUrl}/yoga-routines/basic';
 final String yogaDetailsEndpoint = '${EnvConfig.baseUrl}/yoga_main';
@@ -665,6 +668,10 @@ class HomePage extends StatelessWidget with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (!Get.isRegistered<HomeController>()) {
+      YogaBindings.registerServices();
+      YogaBindings.registerControllers();
+    }
     _ensureInitialized(context);
     _maybeRefreshOnDependencies();
     final controller = Get.find<HomeController>();
@@ -675,38 +682,53 @@ class HomePage extends StatelessWidget with WidgetsBindingObserver {
       canPop: false,
       onPopInvoked: (didPop) async {
         if (didPop) return;
+        if (Get.isRegistered<HomeShellController>()) {
+          await Get.find<HomeShellController>().handleShellSystemBack(context);
+          return;
+        }
         final shouldExit = await showExitConfirmationDialog(context);
         if (shouldExit == true) {
           SystemNavigator.pop();
         }
       },
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          ColoredBox(color: HomeScreenTheme.pageBackground(context)),
-          RefreshIndicator(
-            onRefresh: _onRefresh,
-            color: AppColors.primaryColor,
-            child: Obx(() {
-              _refreshTick.value;
-              final hasRoutine = (_selectedRoutineId ?? 0) > 0;
-              return HomeDashboardContent(
-                userName: (_userName != null && _userName!.isNotEmpty)
-                    ? _userName!
-                    : 'Yogi',
-                loadingRoutine: _loadingPrefs,
-                hasRoutine: hasRoutine,
-                routineName: _selectedRoutineName,
-                routineLevel: _selectedRoutineLevel,
-                programLocked: OrgMembershipPrefs.lockMemberProgram,
-                onChangeRoutine: () => _changeRoutine(context),
-                onStartTodayYoga: () =>
-                    _onStartTodayYoga(context, controller, todayIso),
-                onSelectRoutine: () => _changeRoutine(context),
-              );
-            }),
-          ),
-        ],
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: CustomAppBar(
+          imagePath: 'assets/app_logo.png',
+          showMenu: true,
+          isHomePage: true,
+          showBrandTitle: true,
+          showHomeButton: false,
+          onShare: () => _openSharePreview(context),
+        ),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(color: HomeScreenTheme.pageBackground(context)),
+            RefreshIndicator(
+              onRefresh: _onRefresh,
+              color: AppColors.primaryColor,
+              child: Obx(() {
+                _refreshTick.value;
+                final hasRoutine = (_selectedRoutineId ?? 0) > 0;
+                return HomeDashboardContent(
+                  userName: (_userName != null && _userName!.isNotEmpty)
+                      ? _userName!
+                      : 'Yogi',
+                  loadingRoutine: _loadingPrefs,
+                  hasRoutine: hasRoutine,
+                  routineName: _selectedRoutineName,
+                  routineLevel: _selectedRoutineLevel,
+                  programLocked: OrgMembershipPrefs.lockMemberProgram,
+                  onChangeRoutine: () => _changeRoutine(context),
+                  onStartTodayYoga: () =>
+                      _onStartTodayYoga(context, controller, todayIso),
+                  onSelectRoutine: () => _changeRoutine(context),
+                );
+              }),
+            ),
+          ],
+        ),
       ),
     );
   }

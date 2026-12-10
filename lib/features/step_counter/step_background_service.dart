@@ -147,7 +147,7 @@ Future<bool> _onIosBackground(ServiceInstance service) async {
     await StepEngine.maintainDailyState(prefs);
     if (!(prefs.getBool(StepKeys.bgEnabled) ?? false)) return true;
 
-    await IosStepTracker().getTodaySteps(); // refresh cache from CoreMotion
+    await StepTracker().getTodaySteps();
     await _syncToBackend();
   } catch (e) {
     debugPrint('[StepBgService] iOS background error: $e');
@@ -342,7 +342,7 @@ class StepBackgroundService extends GetxService {
     if (!await StepCounterPermissions.isActivityGranted()) return;
 
     if (Platform.isIOS) {
-      await IosStepTracker().getTodaySteps();
+      await StepTracker().getTodaySteps();
       await _syncToBackend();
     }
 
@@ -364,10 +364,23 @@ class StepBackgroundService extends GetxService {
     }
     if (!await StepCounterPermissions.isActivityGranted()) return;
 
+    final consented = prefs.getBool(StepKeys.bgRuntimeConsented) ?? false;
     final wasEnabled = prefs.getBool(StepKeys.bgEnabled) ?? false;
+    if (!consented && !optIn) return;
     if (!wasEnabled && !optIn) return;
 
+    if (Platform.isAndroid &&
+        !await StepCounterPermissions.canPostStepForegroundNotification()) {
+      StepCounterDiagnostics.log(
+        'background tracking blocked (notification permission)',
+      );
+      return;
+    }
+
     final started = await start();
+    if (started && optIn) {
+      await prefs.setBool(StepKeys.bgRuntimeConsented, true);
+    }
     if (started) {
       StepCounterDiagnostics.log('background step service started');
     } else {

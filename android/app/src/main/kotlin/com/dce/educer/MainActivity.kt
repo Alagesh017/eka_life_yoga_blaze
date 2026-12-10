@@ -1,6 +1,8 @@
 package com.dce.educer
 
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.hardware.Sensor
@@ -33,6 +35,22 @@ class MainActivity: FlutterFragmentActivity() {
         super.onCreate(savedInstanceState)
         AppContextHolder.appContext = applicationContext
         WindowCompat.setDecorFitsSystemWindows(window, true)
+        createNotificationChannels()
+    }
+
+    private fun createNotificationChannels() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val notificationManager = getSystemService(NotificationManager::class.java)
+            val stepChannel = NotificationChannel(
+                "step_counter_channel",
+                "Step tracking",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Tracks your steps in the background"
+                setShowBadge(false)
+            }
+            notificationManager.createNotificationChannel(stepChannel)
+        }
     }
 
     private val CHANNEL = "com.dce.educer/social_auth"

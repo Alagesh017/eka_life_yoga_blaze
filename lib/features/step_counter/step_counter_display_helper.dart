@@ -14,7 +14,16 @@ class StepCounterDisplayHelper {
       final c = Get.find<StepCounterPageController>();
       return c.displaySteps;
     }
-    return StepEngine.readDisplaySteps(Globals.sharedPreferences);
+    return _clampSuspicious(
+      StepEngine.clampForDisplay(
+        StepEngine.readDisplaySteps(Globals.sharedPreferences),
+      ),
+    );
+  }
+
+  static int _clampSuspicious(int steps) {
+    if (steps >= kSuspectPinnedDisplaySteps) return 0;
+    return steps;
   }
 
   static Future<int> readTodayDisplayStepsReloaded() async {
@@ -23,6 +32,7 @@ class StepCounterDisplayHelper {
     }
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
-    return StepEngine.readDisplaySteps(prefs);
+    await StepEngine.maintainDailyState(prefs);
+    return StepEngine.clampForDisplay(StepEngine.readDisplaySteps(prefs));
   }
 }

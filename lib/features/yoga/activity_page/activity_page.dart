@@ -11,6 +11,7 @@ import '../../../app/common/widgets_lib/shared_widgets/feature_safe_body.dart';
 import '../../../app/common/widgets_lib/shared_widgets/glass_bottom_nav_bar.dart';
 import '../../../app/common/utils/timezone_utils.dart';
 import '../../../app/core/config/globals.dart';
+import '../../../app/core/shell/home_shell_controller.dart';
 import '../../../app/core/http_client_interface/api_client.dart';
 import '../../../styles/themes/app_button_theme.dart';
 import '../../../styles/themes/app_colors.dart';
@@ -121,6 +122,11 @@ class YogaActivityPage extends StatelessWidget {
             ? null
             : (didPop) async {
                 if (didPop) return;
+                if (Get.isRegistered<HomeShellController>()) {
+                  await Get.find<HomeShellController>()
+                      .handleShellSystemBack(context);
+                  return;
+                }
                 final shouldExit = await showExitConfirmationDialog(context);
                 if (shouldExit == true) {
                   SystemNavigator.pop();
@@ -606,7 +612,7 @@ class _YogaActivityPageViewController extends GetxController {
           );
         }
         booting = false;
-        update();
+        if (!isClosed) update();
         return;
       }
 
@@ -626,10 +632,12 @@ class _YogaActivityPageViewController extends GetxController {
         service: service,
         initialDay: todayKey,
       );
-      controller.addListener(update);
+      controller.addListener(() {
+        if (!isClosed) update();
+      });
       c = controller;
       PerformanceLogger.end('Initialize Controller');
-      update();
+      if (!isClosed) update();
 
       await PerformanceLogger.measure(
           'Load Activity Data',
@@ -639,7 +647,7 @@ class _YogaActivityPageViewController extends GetxController {
               tz: TimezoneUtils.deviceTz()));
     } finally {
       booting = false;
-      update();
+      if (!isClosed) update();
       PerformanceLogger.end('Activity Page Bootstrap');
     }
   }

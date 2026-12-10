@@ -7,6 +7,7 @@ import '../../../widgets/custom_appbar.dart';
 import '../../home_screen/view/helpers/home_screen_theme.dart';
 import '../../../widgets/drawer/widgets/daily_calorie_goal_settings_section.dart';
 import '../../../widgets/drawer/controllers/drawer_controller.dart';
+import '../../step_counter/widgets/step_counter_background_settings_tile.dart';
 import '../navigation/app_settings_navigation.dart';
 
 class AppSettingsPage extends StatelessWidget {
@@ -14,8 +15,11 @@ class AppSettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final drawer = Get.find<DrawerControllerX>();
+    final drawer = Get.isRegistered<DrawerControllerX>()
+        ? Get.find<DrawerControllerX>()
+        : Get.put(DrawerControllerX());
     final textColor = HomeScreenTheme.bodyText(context);
+    final muted = HomeScreenTheme.mutedText(context);
     final tt = Theme.of(context).textTheme;
 
     return Scaffold(
@@ -41,6 +45,44 @@ class AppSettingsPage extends StatelessWidget {
               side: BorderSide(color: HomeScreenTheme.border(context)),
             ),
             child: DailyCalorieGoalSettingsSection(settingsTextColor: textColor),
+          ),
+          const SizedBox(height: 20),
+          _sectionTitle(context, 'Step counter', tt),
+          Card(
+            elevation: 0,
+            color: HomeScreenTheme.cardSurface(context),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: HomeScreenTheme.border(context)),
+            ),
+            child: const StepCounterBackgroundSettingsTile(),
+          ),
+          const SizedBox(height: 20),
+          _sectionTitle(context, 'Notifications', tt),
+          Obx(
+            () => Card(
+              elevation: 0,
+              color: HomeScreenTheme.cardSurface(context),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: HomeScreenTheme.border(context)),
+              ),
+              child: SwitchListTile(
+                title: Text(
+                  'Push notifications',
+                  style: tt.titleSmall?.copyWith(color: textColor),
+                ),
+                subtitle: Text(
+                  'Workout reminders and updates',
+                  style: tt.bodySmall?.copyWith(color: muted),
+                ),
+                value: drawer.isNotificationsEnabled.value,
+                onChanged: drawer.toggleNotifications,
+                activeTrackColor:
+                    HomeScreenTheme.tabSelected(context).withValues(alpha: 0.35),
+                activeColor: HomeScreenTheme.tabSelected(context),
+              ),
+            ),
           ),
           const SizedBox(height: 20),
           _sectionTitle(context, 'Support', tt),

@@ -3,7 +3,7 @@ import 'package:get/get.dart';
 import '../../../app/core/config/globals.dart';
 import '../../profile_completion/bindings/profile_completion_bindings.dart';
 import '../../profile_completion/navigation/profile_completion_navigation.dart';
-import '../../shell/home_shell_page.dart';
+import '../../yoga/home_screen.dart';
 
 /// Post-auth routing aligned with Educer (`first_time_user` → profile completion).
 class AuthNavigation {
@@ -18,7 +18,7 @@ class AuthNavigation {
       ProfileCompletionNavigation.startOrResume();
       return;
     } else {
-      Get.offAll(() => const HomeShellPage());
+      Get.offAll(() => const HomeScreen());
     }
   }
 }

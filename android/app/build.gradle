@@ -105,3 +105,13 @@ dependencies {
 }
 
 apply plugin: 'com.google.gms.google-services'
+
+// Ensure Flutter writes release assets before Gradle copies them (Windows race/stale intermediates).
+gradle.projectsEvaluated {
+    def compileFlutterRelease = tasks.findByName("compileFlutterBuildRelease")
+    def copyFlutterAssetsRelease = tasks.findByName("copyFlutterAssetsRelease")
+    if (compileFlutterRelease != null && copyFlutterAssetsRelease != null) {
+        copyFlutterAssetsRelease.dependsOn(compileFlutterRelease)
+        copyFlutterAssetsRelease.mustRunAfter(compileFlutterRelease)
+    }
+}

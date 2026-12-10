@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../styles/themes/app_colors.dart';
 import '../../yoga/yoga_calculation/calculation.dart';
 
-/// Hold countdown — self-ticking once per second (does not rebuild with parent).
+/// Hold countdown — uses stopwatch [elapsed] (pauses when accuracy drops, keeps progress).
 class YogaHoldTimerWidget extends StatefulWidget {
   const YogaHoldTimerWidget({super.key, required this.requiredSeconds});
 
@@ -22,7 +22,8 @@ class _YogaHoldTimerWidgetState extends State<YogaHoldTimerWidget> {
 
   void _syncFromStopwatch() {
     final running = Calculation.timer.isRunning;
-    final s = running ? Calculation.timer.elapsed.inSeconds : 0;
+    // Stopwatch keeps elapsed when paused — same as legacy [CameraView._buildTimerWidget].
+    final s = Calculation.timer.elapsed.inSeconds;
     if (running == _holdRunning && s == _holdSeconds) return;
     setState(() {
       _holdRunning = running;
@@ -33,9 +34,8 @@ class _YogaHoldTimerWidgetState extends State<YogaHoldTimerWidget> {
   @override
   void initState() {
     super.initState();
+    _holdSeconds = Calculation.timer.elapsed.inSeconds;
     _holdRunning = Calculation.timer.isRunning;
-    _holdSeconds =
-        _holdRunning ? Calculation.timer.elapsed.inSeconds : 0;
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (!mounted) return;
       _syncFromStopwatch();
@@ -50,12 +50,11 @@ class _YogaHoldTimerWidgetState extends State<YogaHoldTimerWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final active = _holdRunning;
     final remainingHoldTime = widget.requiredSeconds - _holdSeconds;
-    final progress = active
-        ? (_holdSeconds / widget.requiredSeconds).clamp(0.0, 1.0)
-        : 0.0;
-    final showDone = active && remainingHoldTime <= 0;
+    final progress =
+        (_holdSeconds / widget.requiredSeconds).clamp(0.0, 1.0);
+    final showDone = remainingHoldTime <= 0;
+    final hasProgress = _holdSeconds > 0;
 
     return Container(
       width: 100,
@@ -90,13 +89,13 @@ class _YogaHoldTimerWidgetState extends State<YogaHoldTimerWidget> {
             width: 90,
             height: 90,
             child: CircularProgressIndicator(
-              value: progress,
+              value: showDone ? 1.0 : progress,
               strokeWidth: 4,
               backgroundColor: AppColors.white.withValues(alpha: 0.2),
               valueColor: AlwaysStoppedAnimation<Color>(
                 showDone
                     ? AppColors.green
-                    : (active ? AppColors.orange : AppColors.white),
+                    : (_holdRunning ? AppColors.orange : AppColors.white),
               ),
             ),
           ),
@@ -109,16 +108,16 @@ class _YogaHoldTimerWidgetState extends State<YogaHoldTimerWidget> {
                     : Icons.timer_outlined,
                 color: showDone
                     ? AppColors.green
-                    : AppColors.white.withValues(alpha: active ? 1 : 0.85),
+                    : AppColors.white.withValues(
+                        alpha: _holdRunning ? 1 : 0.9,
+                      ),
                 size: 24,
               ),
               const SizedBox(height: 4),
               Text(
                 showDone
                     ? 'Done'
-                    : active
-                        ? '${remainingHoldTime.clamp(0, widget.requiredSeconds)}s'
-                        : '${widget.requiredSeconds}s',
+                    : '${remainingHoldTime.clamp(0, widget.requiredSeconds)}s',
                 style: TextStyle(
                   color: showDone ? AppColors.green : AppColors.white,
                   fontWeight: FontWeight.bold,
@@ -126,20 +125,13 @@ class _YogaHoldTimerWidgetState extends State<YogaHoldTimerWidget> {
                   letterSpacing: 0.5,
                 ),
               ),
-              if (active && !showDone)
+              if (!showDone)
                 Text(
-                  'left',
+                  _holdRunning
+                      ? 'left'
+                      : (hasProgress ? 'paused' : 'hold'),
                   style: TextStyle(
                     color: AppColors.white.withValues(alpha: 0.7),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                  ),
-                )
-              else if (!active)
-                Text(
-                  'hold',
-                  style: TextStyle(
-                    color: AppColors.white.withValues(alpha: 0.55),
                     fontSize: 11,
                     fontWeight: FontWeight.w500,
                   ),

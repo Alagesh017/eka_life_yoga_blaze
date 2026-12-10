@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -15,6 +13,7 @@ import '../../yoga/yoga_calculation/calculation_service.dart';
 import '../../yoga/yoga_sequence/yoga_sequence_config.dart';
 import '../../yoga/yoga_sequence/yoga_sequence_runtime.dart';
 import 'yoga_blaze_activity_logger.dart';
+import 'yoga_blaze_routine_progress.dart';
 import '../ui/yoga_pose_reference_image.dart';
 import '../view/yoga_blaze_practice_screen.dart';
 
@@ -56,7 +55,12 @@ class YogaBlazeSessionAdvance {
       yogaIndex: currentYogaIndex,
       yogaId: currentYogaId,
     );
-    await _markSetIfRoutine(args, currentYogaId: currentYogaId);
+    await YogaBlazeRoutineProgress.markCurrentSet(
+      args: args,
+      currentYogaId: currentYogaId,
+      currentSet: currentSet,
+      totalSets: totalSets,
+    );
 
     final nextIndex = currentYogaIndex + 1;
     if (nextIndex >= args.allYogaNames.length) {
@@ -209,42 +213,18 @@ class YogaBlazeSessionAdvance {
   static Future<void> advanceToNextSet({
     required YogaExerciseLaunchArgs args,
     int? currentYogaId,
+    required int currentSet,
+    required int totalSets,
   }) async {
-    await _markSetIfRoutine(args, currentYogaId: currentYogaId);
+    await YogaBlazeRoutineProgress.markCurrentSet(
+      args: args,
+      currentYogaId: currentYogaId,
+      currentSet: currentSet,
+      totalSets: totalSets,
+    );
     Calculation.resetState(keepDartLogic: true);
     Calculation.timer
       ..stop()
       ..reset();
-  }
-
-  static Future<void> _markSetIfRoutine(
-    YogaExerciseLaunchArgs args, {
-    int? currentYogaId,
-  }) async {
-    if (args.routineId == null || !Get.isRegistered<CameraViewController>()) {
-      return;
-    }
-    final userId = Globals.sharedPreferences.getString('user_id') ?? '';
-    final yogaId = currentYogaId ?? args.yogaId ?? args.yogaCodeId;
-    if (userId.isEmpty || yogaId == null) return;
-
-    final hold = Calculation.timer.elapsed.inSeconds;
-    final acc = math.max(Calculation.maxAccuracy, Calculation.accuracy).toDouble();
-    final weight = Globals.sharedPreferences.getDouble('weight') ?? 70.0;
-    final calories = (args.metValue * weight * hold) / 3600;
-
-    final ctrl = Get.find<CameraViewController>();
-    await ctrl.markYogaInRoutine(
-      userId: userId,
-      routineId: args.routineId!,
-      yogaId: yogaId,
-      categoryId: args.categoryId,
-      holdTime: hold,
-      accuracy: acc,
-      calories: calories,
-      requiredSeconds: args.seconds,
-      achievedSeconds: hold,
-      completionStatus: 'exceeded',
-    );
   }
 }
