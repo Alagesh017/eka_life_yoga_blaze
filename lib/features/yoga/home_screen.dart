@@ -12,6 +12,11 @@ import '../home_screen/controller/home_controller.dart';
 
 const _navItems = [
   GlassBottomNavItem(
+    icon: Icons.home_outlined,
+    activeIcon: Icons.home_rounded,
+    label: 'Home',
+  ),
+  GlassBottomNavItem(
     icon: Icons.self_improvement_outlined,
     activeIcon: Icons.self_improvement,
     label: 'Yoga',
@@ -30,11 +35,6 @@ const _navItems = [
     icon: Icons.list_alt_outlined,
     activeIcon: Icons.list_alt,
     label: 'Routine',
-  ),
-  GlassBottomNavItem(
-    icon: Icons.event_outlined,
-    activeIcon: Icons.event,
-    label: 'Activity',
   ),
 ];
 

@@ -648,13 +648,13 @@ class YogaSelectionController extends GetxController
       );
       Get.until((route) => route.isFirst);
       final timestamp = DateTime.now().millisecondsSinceEpoch.toString();
-      context.go('/yoga-home?tab=3&reload=$timestamp');
+      context.go('/yoga-home?tab=4&reload=$timestamp');
     } else {
       // User cancelled
 
       Get.until((route) => route.isFirst);
       final timestamp = DateTime.now().millisecondsSinceEpoch.toString();
-      context.go('/yoga-home?tab=3&reload=$timestamp');
+      context.go('/yoga-home?tab=4&reload=$timestamp');
     }
   }
 
@@ -889,7 +889,7 @@ class YogaSelectionController extends GetxController
 
         Get.until((route) => route.isFirst);
         final timestamp = DateTime.now().millisecondsSinceEpoch.toString();
-        context.go('/yoga-home?tab=3&reload=$timestamp');
+        context.go('/yoga-home?tab=4&reload=$timestamp');
       } else {
         // For new routines, show dialog to select as active or save for later
         await _handleNewRoutineCreated(

@@ -20,6 +20,7 @@ import '../view/helpers/home_screen_utils.dart';
 import '../view/helpers/home_weekly_progress_helper.dart';
 import '../view/helpers/weekly_meditation_stats_helper.dart';
 import '../view/helpers/weekly_step_stats_helper.dart';
+import '../view/helpers/weekly_steps_chart_cache.dart';
 import 'home_state.dart';
 
 class HomeController extends GetxController {
@@ -103,6 +104,8 @@ class HomeController extends GetxController {
         await _loadSelectedRoutineIdFromPrefs();
       });
 
+      _hydrateWeeklyStepsChartFromCache();
+
       // 1b. Days — synchronous (cache or hardcoded fallback).
       final daysSync = _homeService.getDaysSync();
       state.days.assignAll(daysSync);
@@ -163,11 +166,93 @@ class HomeController extends GetxController {
   /// so the user never sits on a loading spinner waiting for the
   /// backend. Each fetch swallows its own errors and updates state
   /// observables when (and if) data arrives.
+  DateTime _currentWeekStartDate() {
+    final now = DateTime.now();
+    final startOfWeek = now.subtract(Duration(days: now.weekday - 1));
+    return DateTime(startOfWeek.year, startOfWeek.month, startOfWeek.day);
+  }
+
+  void _assignWeekDates(DateTime startDate) {
+    state.dailyDates.value =
+        List.generate(7, (i) => startDate.add(Duration(days: i)));
+  }
+
+  bool _isSameCalendarDay(DateTime a, DateTime b) {
+    return a.year == b.year && a.month == b.month && a.day == b.day;
+  }
+
+  bool _weeklyStepsChartMatchesWeek(DateTime weekStart) {
+    if (state.dailyDates.length != 7) return false;
+    return _isSameCalendarDay(state.dailyDates.first, weekStart);
+  }
+
+  void _hydrateWeeklyStepsChartFromCache() {
+    final startDate = _currentWeekStartDate();
+    _assignWeekDates(startDate);
+    final cached = WeeklyStepsChartCache.read();
+    if (cached == null || !_isSameCalendarDay(cached.weekStart, startDate)) {
+      return;
+    }
+    state.dailyStepsData.value = List<int>.from(cached.steps);
+    state.dailyStepKcalData.value = List<double>.from(cached.kcal);
+    state.weeklyStepsTotal.value =
+        cached.steps.fold<int>(0, (sum, n) => sum + n);
+  }
+
+  /// Fast path: single step-history request for Mon–Sun (not /home/weekly-progress).
+  Future<void> fetchWeeklyStepsChart() async {
+    final isLoggedIn =
+        Globals.sharedPreferences.getBool('isLoggedIn') ?? false;
+    if (!isLoggedIn) return;
+
+    if (state.userId.value.isEmpty) {
+      await loadUserFromPrefs();
+    }
+    final statsUserId = _resolveStatsUserId();
+    if (statsUserId.isEmpty) return;
+
+    final startDate = _currentWeekStartDate();
+    _assignWeekDates(startDate);
+
+    final dailySteps = List<int>.filled(7, 0);
+    final dailyStepKcal = List<double>.filled(7, 0);
+    try {
+      await WeeklyStepStatsHelper.fetchWeekStepsChartOnly(
+        userId: statsUserId,
+        weekStart: startDate,
+        dailySteps: dailySteps,
+        dailyStepKcal: dailyStepKcal,
+      );
+    } catch (e) {
+      debugPrint('[HomeController] fetchWeeklyStepsChart failed: $e');
+      return;
+    }
+
+    state.dailyStepsData.value = dailySteps;
+    state.dailyStepKcalData.value = dailyStepKcal;
+    state.weeklyStepsTotal.value =
+        dailySteps.fold<int>(0, (sum, n) => sum + n);
+
+    final yogaKcal = state.dailyYogaKcalData;
+    if (yogaKcal.length == 7) {
+      state.dailyKcalData.value = List<double>.generate(
+        7,
+        (i) => yogaKcal[i] + dailyStepKcal[i],
+      );
+    }
+  }
+
   Future<void> _runDeferredBootstrap() async {
     try {
       await SessionAuthGate.ensureFreshAccessToken();
       await syncUserProgramFromServer();
       final uid = state.userId.value;
+
+      // Steps chart first — one range API, independent of heavy weekly-progress.
+      // ignore: discarded_futures
+      fetchWeeklyStepsChart().catchError((Object e) {
+        debugPrint('[HomeController] Weekly steps chart refresh failed: $e');
+      });
       if (uid.isNotEmpty) {
         await fetchRoutinesForUser(uid, awaitRefresh: true);
         await _hydrateSelectedRoutineDisplay();
@@ -628,12 +713,8 @@ class HomeController extends GetxController {
     state.isLoadingWeeklyStats.value = true;
 
     final now = DateTime.now();
-    final startOfWeek = now.subtract(Duration(days: now.weekday - 1));
-    final startDate =
-        DateTime(startOfWeek.year, startOfWeek.month, startOfWeek.day);
-    final weekDates =
-        List.generate(7, (i) => startDate.add(Duration(days: i)));
-    state.dailyDates.value = weekDates;
+    final startDate = _currentWeekStartDate();
+    _assignWeekDates(startDate);
 
     try {
       HomeWeeklyProgressBundle? progressBundle;
@@ -854,8 +935,17 @@ class HomeController extends GetxController {
 
     if (progressBundle != null) {
       for (var i = 0; i < 7; i++) {
-        dailySteps[i] = progressBundle.dailySteps[i];
-        dailyStepKcal[i] = progressBundle.dailyStepKcal[i];
+        final bundleSteps = progressBundle.dailySteps[i];
+        final bundleKcal = progressBundle.dailyStepKcal[i];
+        final chartSteps = state.dailyStepsData.length > i
+            ? state.dailyStepsData[i]
+            : 0;
+        final chartKcal = state.dailyStepKcalData.length > i
+            ? state.dailyStepKcalData[i]
+            : 0.0;
+        dailySteps[i] =
+            bundleSteps > chartSteps ? bundleSteps : chartSteps;
+        dailyStepKcal[i] = bundleKcal > chartKcal ? bundleKcal : chartKcal;
         dailyMeditationSeconds[i] = progressBundle.dailyMeditationSeconds[i];
       }
       WeeklyStepStatsHelper.overlayLocalTodaySteps(
@@ -875,12 +965,24 @@ class HomeController extends GetxController {
       }
       if (medSum > 0) meditationWeekSeconds = medSum;
     } else {
-      stepWeekKcal = await WeeklyStepStatsHelper.loadWeekStepBreakdown(
-        userId: statsUserId,
-        weekStart: startDate,
-        dailySteps: dailySteps,
-        dailyStepKcal: dailyStepKcal,
-      );
+      if (_weeklyStepsChartMatchesWeek(startDate)) {
+        for (var i = 0; i < 7; i++) {
+          dailySteps[i] = state.dailyStepsData.length > i
+              ? state.dailyStepsData[i]
+              : 0;
+          dailyStepKcal[i] = state.dailyStepKcalData.length > i
+              ? state.dailyStepKcalData[i]
+              : 0.0;
+        }
+        stepWeekKcal = WeeklyStepStatsHelper.sumStepKcal(dailyStepKcal);
+      } else {
+        stepWeekKcal = await WeeklyStepStatsHelper.loadWeekStepBreakdown(
+          userId: statsUserId,
+          weekStart: startDate,
+          dailySteps: dailySteps,
+          dailyStepKcal: dailyStepKcal,
+        );
+      }
       meditationWeekSeconds =
           await WeeklyMeditationStatsHelper.loadWeekMeditationBreakdown(
         weekStart: startDate,

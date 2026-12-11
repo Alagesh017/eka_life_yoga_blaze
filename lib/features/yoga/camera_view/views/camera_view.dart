@@ -21,6 +21,8 @@ import '../../../../app/core/api_end_points/uri_constants.dart';
 import '../../../../app/core/config/env_config.dart';
 import '../../../../app/core/config/globals.dart';
 import '../../../home_screen/controller/home_controller.dart';
+import '../../activity_page/helpers/yoga_activity_refresh.dart';
+import '../../activity_page/helpers/yoga_activity_user_id.dart';
 import '../../../../styles/themes/app_colors.dart';
 import '../../../../styles/themes/app_typography.dart';
 import '../../yoga_calculation/calculation.dart';
@@ -1748,7 +1750,7 @@ class _CameraViewState extends State<CameraView>
   // Submit current yoga session data
   Future<void> _submitCurrentYogaData() async {
     try {
-      final userId = Globals.sharedPreferences.getString('user_id') ?? '';
+      final userId = resolveYogaActivityUserId();
       if (userId.isEmpty) {
         return;
       }
@@ -1839,6 +1841,7 @@ class _CameraViewState extends State<CameraView>
 
       if (ok) {
         _sessionActivitySubmitted = true;
+        YogaActivityRefresh.notifySessionSaved();
         if (Get.isRegistered<HomeController>()) {
           unawaited(HomeController.to.refreshOnHomeVisible(force: true));
         }

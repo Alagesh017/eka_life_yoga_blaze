@@ -172,7 +172,7 @@ class _YogaBlazePracticeScreenState extends State<YogaBlazePracticeScreen> {
       );
     }
 
-    if (_practiceStarted) {
+    if (_practiceStarted || _activityEnterLogged) {
       await YogaBlazeActivityLogger.logAttemptOnExit(
         args: widget.launchArgs,
         yogaId: widget.yogaId ?? widget.yogaCodeId,

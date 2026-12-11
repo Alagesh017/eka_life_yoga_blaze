@@ -1,4 +1,6 @@
 // ignore_for_file: deprecated_member_use, library_private_types_in_public_api
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../widgets/common_widgets/exit_confirmation_dialog.dart';
@@ -16,6 +18,8 @@ import '../../../app/core/http_client_interface/api_client.dart';
 import '../../../styles/themes/app_button_theme.dart';
 import '../../../styles/themes/app_colors.dart';
 import 'helpers/activity_page_theme.dart';
+import 'helpers/yoga_activity_refresh.dart';
+import 'helpers/yoga_activity_user_id.dart';
 import '../../../utils/performance_logger.dart';
 import '../../../app/core/navigation/app_drawer_opener.dart';
 import '../../../widgets/custom_appbar.dart';
@@ -578,6 +582,7 @@ class _YogaActivityPageViewController extends GetxController {
   bool showToTopFab = false;
   bool useTimelineCards = true;
   bool _bootstrapped = false;
+  Worker? _activityRefreshWorker;
 
   @override
   void onInit() {
@@ -589,6 +594,19 @@ class _YogaActivityPageViewController extends GetxController {
     selectedDay = todayKey;
     focusedDay = todayKey;
     scrollController.addListener(_onScroll);
+    _activityRefreshWorker = ever(YogaActivityRefresh.generation, (_) {
+      unawaited(reloadVisibleDay());
+    });
+  }
+
+  Future<void> reloadVisibleDay() async {
+    final controller = c;
+    if (controller == null) return;
+    await Future.wait([
+      controller.fetchDay(),
+      controller.fetchHighlightDates(start: firstDay, end: lastDay),
+    ]);
+    if (!isClosed) update();
   }
 
   void ensureBootstrap(BuildContext context) {
@@ -601,20 +619,18 @@ class _YogaActivityPageViewController extends GetxController {
     PerformanceLogger.start('Activity Page Bootstrap');
     try {
       PerformanceLogger.start('Get User ID');
-      final userId = subjectUserId ??
-          Globals.sharedPreferences.getString('user_id');
-      PerformanceLogger.end('Get User ID');
-
-      if (userId == null) {
+      final userId = subjectUserId ?? resolveYogaActivityUserId();
+      if (userId.isEmpty) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("User ID not found.")),
+            const SnackBar(content: Text('User ID not found.')),
           );
         }
         booting = false;
         if (!isClosed) update();
         return;
       }
+      PerformanceLogger.end('Get User ID');
 
       PerformanceLogger.start('Initialize Controller');
       final api = Get.find<APIClient>();
@@ -675,6 +691,7 @@ class _YogaActivityPageViewController extends GetxController {
 
   @override
   void onClose() {
+    _activityRefreshWorker?.dispose();
     scrollController.removeListener(_onScroll);
     scrollController.dispose();
     c?.removeListener(update);

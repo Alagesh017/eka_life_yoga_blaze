@@ -10,6 +10,8 @@ import '../../view/helpers/activity_share_metrics_helper.dart';
 import '../../view/helpers/meditation_duration_format.dart';
 import '../../view/helpers/weekly_step_stats_helper.dart';
 import '../../view/helpers/home_screen_theme.dart';
+import '../../../step_counter/step_counter_page.dart';
+import 'activity_progress_rings.dart';
 
 /// Today's progress: header + glowing activity rings + metric tiles.
 class WeeklyStatsDashboard extends StatefulWidget {
@@ -20,18 +22,6 @@ class WeeklyStatsDashboard extends StatefulWidget {
 }
 
 class _WeeklyStatsDashboardState extends State<WeeklyStatsDashboard> {
-  // Dark-theme colours (neon, readable on near-black).
-  static const Color _yogaDark = Color(0xFFFF2D55);
-  static const Color _medDark = Color(0xFF7CFF3A);
-  static const Color _stepsDark = Color(0xFF00D4FF);
-  static const Color _accentDark = Color(0xFF4DA3FF);
-
-  // Light-theme colours (deeper, high contrast on white).
-  static const Color _yogaLight = Color(0xFFD81B4A);
-  static const Color _medLight = Color(0xFF3F9400);
-  static const Color _stepsLight = Color(0xFF007C9E);
-  static const Color _accentLight = Color(0xFF1558C0);
-
   static const int _defaultMeditationMinGoal = 20;
 
   @override
@@ -55,6 +45,11 @@ class _WeeklyStatsDashboardState extends State<WeeklyStatsDashboard> {
       final state = HomeController.to.state;
       goalCtrl?.dailyGoalKcal.value;
       state.progressRefreshTrigger.value;
+      if (Get.isRegistered<StepCounterPageController>()) {
+        final sc = Get.find<StepCounterPageController>();
+        sc.todaySteps.value;
+        sc.calibFactor.value;
+      }
 
       return RepaintBoundary(
         child: Padding(
@@ -111,7 +106,7 @@ class _WeeklyStatsDashboardState extends State<WeeklyStatsDashboard> {
   // ───────────────────────── Header ─────────────────────────
 
   Widget _header(bool isDark) {
-    final accent = isDark ? _accentDark : _accentLight;
+    final accent = ActivityProgressRingPalette.accent(context);
     final muted = isDark
         ? const Color(0xFFB4BFD6)
         : const Color(0xFF64748B);
@@ -230,10 +225,10 @@ class _WeeklyStatsDashboardState extends State<WeeklyStatsDashboard> {
   }) {
     final isDark = HomeScreenTheme.isDark(context);
 
-    final yogaColor = isDark ? _yogaDark : _yogaLight;
-    final medColor = isDark ? _medDark : _medLight;
-    final stepsColor = isDark ? _stepsDark : _stepsLight;
-    final accent = isDark ? _accentDark : _accentLight;
+    final yogaColor = ActivityProgressRingPalette.ringColors(context)[0];
+    final medColor = ActivityProgressRingPalette.ringColors(context)[1];
+    final stepsColor = ActivityProgressRingPalette.ringColors(context)[2];
+    final accent = ActivityProgressRingPalette.accent(context);
 
     final idx = _todayIndex(controller);
     final yogaKcal = controller.state.dailyYogaKcalData.length > idx
@@ -288,7 +283,7 @@ class _WeeklyStatsDashboardState extends State<WeeklyStatsDashboard> {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         RepaintBoundary(
-          child: _RingsView(
+          child: ActivityProgressRings(
             size: ringBox,
             isDark: isDark,
             centerColor: accent,
@@ -512,207 +507,4 @@ class _ProgressBar extends StatelessWidget {
       },
     );
   }
-}
-
-// ═══════════════════════════ Rings ═══════════════════════════
-
-class _RingsView extends StatefulWidget {
-  const _RingsView({
-    required this.size,
-    required this.isDark,
-    required this.centerColor,
-    required this.colors,
-    required this.progress,
-  });
-
-  final double size;
-  final bool isDark;
-  final Color centerColor;
-  final List<Color> colors;
-  final List<double> progress;
-
-  @override
-  State<_RingsView> createState() => _RingsViewState();
-}
-
-class _RingsViewState extends State<_RingsView>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c;
-  late List<double> _from;
-  late List<double> _to;
-
-  @override
-  void initState() {
-    super.initState();
-    _from = List<double>.filled(widget.progress.length, 0);
-    _to = List<double>.from(widget.progress);
-    _c = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 450),
-    )..forward();
-  }
-
-  @override
-  void didUpdateWidget(covariant _RingsView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    var changed = false;
-    for (var i = 0; i < widget.progress.length; i++) {
-      if ((widget.progress[i] - _to[i]).abs() > 0.001) changed = true;
-    }
-    if (changed) {
-      _from = _current();
-      _to = List<double>.from(widget.progress);
-      final bigDelta = _to.asMap().entries.any(
-        (e) => (e.value - _from[e.key]).abs() > 0.08,
-      );
-      if (bigDelta) {
-        _c.forward(from: 0);
-      } else {
-        _c.value = 1;
-      }
-    }
-  }
-
-  List<double> _current() {
-    final t = Curves.easeOutCubic.transform(_c.value);
-    return List<double>.generate(
-      _to.length,
-      (i) => _from[i] + (_to[i] - _from[i]) * t,
-    );
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = widget.size;
-    return SizedBox(
-      width: s,
-      height: s,
-      child: AnimatedBuilder(
-        animation: _c,
-        builder: (context, _) {
-          return Stack(
-            alignment: Alignment.center,
-            children: [
-              CustomPaint(
-                size: Size(s, s),
-                painter: _RingsPainter(
-                  colors: widget.colors,
-                  progress: _current(),
-                  isDark: widget.isDark,
-                ),
-              ),
-              Icon(
-                Icons.self_improvement_rounded,
-                size: s * 0.24,
-                color: widget.centerColor,
-                shadows: widget.isDark
-                    ? [
-                        Shadow(
-                          color: widget.centerColor.withValues(alpha: 0.9),
-                          blurRadius: 14,
-                        ),
-                      ]
-                    : null,
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _RingsPainter extends CustomPainter {
-  _RingsPainter({
-    required this.colors,
-    required this.progress,
-    required this.isDark,
-  });
-
-  final List<Color> colors;
-  final List<double> progress;
-  final bool isDark;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final stroke = size.width * 0.072;
-    final gap = size.width * 0.05;
-    final outerR = size.width / 2 - stroke / 2 - 3;
-
-    // Soft centre disc behind the icon.
-    final innerFree = outerR - 2 * (stroke + gap) - stroke / 2 - 4;
-    canvas.drawCircle(
-      center,
-      innerFree,
-      Paint()
-        ..color = (isDark ? Colors.white : const Color(0xFF0F172A))
-            .withValues(alpha: isDark ? 0.04 : 0.03),
-    );
-    canvas.drawCircle(
-      center,
-      innerFree,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = colors.last.withValues(alpha: isDark ? 0.18 : 0.14),
-    );
-
-    for (var i = 0; i < colors.length; i++) {
-      final r = outerR - i * (stroke + gap);
-      final color = colors[i];
-      final p = progress[i].clamp(0.0, 1.0);
-
-      // Track
-      canvas.drawCircle(
-        center,
-        r,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = stroke
-          ..color = color.withValues(alpha: isDark ? 0.16 : 0.14),
-      );
-
-      final sweep = 2 * math.pi * math.max(p, 0.02);
-      final rect = Rect.fromCircle(center: center, radius: r);
-
-      // Glow
-      if (isDark) {
-        canvas.drawArc(
-          rect,
-          -math.pi / 2,
-          sweep,
-          false,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeCap = StrokeCap.round
-            ..strokeWidth = stroke + 2
-            ..color = color.withValues(alpha: 0.55)
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
-        );
-      }
-
-      // Progress arc
-      canvas.drawArc(
-        rect,
-        -math.pi / 2,
-        sweep,
-        false,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeWidth = stroke
-          ..color = color,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _RingsPainter old) => true;
 }

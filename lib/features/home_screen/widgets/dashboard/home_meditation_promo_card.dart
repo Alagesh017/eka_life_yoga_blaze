@@ -3,8 +3,8 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../styles/themes/app_colors.dart';
 import '../../view/helpers/home_activity_navigation.dart';
-import '../../view/helpers/home_promo_card_assets.dart';
 import '../../view/helpers/home_screen_theme.dart';
+import 'home_promo_card_background.dart';
 
 /// Meditation home banner — headline + button on the art (no glass panel).
 class HomeMeditationPromoCard extends StatelessWidget {
@@ -21,7 +21,7 @@ class HomeMeditationPromoCard extends StatelessWidget {
     final titleColor = isDark ? Colors.white : AppColors.headingColor;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Material(
         elevation: isDark ? 4 : 0,
         shadowColor: accent.withValues(alpha: isDark ? 0.2 : 0.12),
@@ -38,16 +38,7 @@ class HomeMeditationPromoCard extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Image.asset(
-                  HomePromoCardAssets.meditation(context),
-                  fit: BoxFit.cover,
-                  alignment: Alignment.centerRight,
-                  errorBuilder: (_, __, ___) => Container(
-                    color: isDark
-                        ? const Color(0xFF12081F)
-                        : AppColors.grey100,
-                  ),
-                ),
+                const HomePromoCardBackground.meditation(),
                 DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(

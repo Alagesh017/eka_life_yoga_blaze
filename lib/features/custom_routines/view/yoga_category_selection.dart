@@ -1654,7 +1654,7 @@ class YogaCategorySelectionPage extends StatelessWidget {
 
         Get.until((route) => route.isFirst);
         final timestamp = DateTime.now().millisecondsSinceEpoch.toString();
-        context.go('/yoga-home?tab=3&reload=$timestamp');
+        context.go('/yoga-home?tab=4&reload=$timestamp');
       } else {
         // For new routines, show dialog to ask about selection
         final shouldSelectNew = await _showSelectRoutineDialog();
@@ -1723,14 +1723,14 @@ class YogaCategorySelectionPage extends StatelessWidget {
           Get.until((route) => route.isFirst);
           // Then update the tab parameter
           final timestamp = DateTime.now().millisecondsSinceEpoch.toString();
-          context.go('/yoga-home?tab=3&reload=$timestamp');
+          context.go('/yoga-home?tab=4&reload=$timestamp');
         } else {
           // Cancelled - go back to My Routines
           // Pop all GetX pages until we're back at the GoRouter-managed HomeScreen
           Get.until((route) => route.isFirst);
           // Then update the tab parameter
           final timestamp = DateTime.now().millisecondsSinceEpoch.toString();
-          context.go('/yoga-home?tab=3&reload=$timestamp');
+          context.go('/yoga-home?tab=4&reload=$timestamp');
         }
       }
     } catch (e) {

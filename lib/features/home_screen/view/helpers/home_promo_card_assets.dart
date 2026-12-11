@@ -18,6 +18,14 @@ class HomePromoCardAssets {
 
   static String meditation(BuildContext context) =>
       HomeScreenTheme.isDark(context)
-          ? 'assets/Serene Meditation in Cosmic Light.png'
-          : 'assets/white_Serene Meditation in Cosmic Light.png';
+          ? 'assets/meditation_card_dark.png'
+          : 'assets/meditation_card_light.png';
+
+  /// All step + meditation card backgrounds (dark + light).
+  static const promoBackgroundAssets = <String>[
+    'assets/step_background.png',
+    'assets/white_step_background.png',
+    'assets/meditation_card_dark.png',
+    'assets/meditation_card_light.png',
+  ];
 }

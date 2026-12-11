@@ -26,6 +26,9 @@ import '../../yoga/camera_view/services/routine_progress_service.dart';
 import '../../../app/core/config/env_config.dart';
 import '../../subscription/controller/subscription_controller.dart';
 import '../../subscription/view/subscription_plan_screen.dart';
+import '../../../app/common/widgets_lib/shared_widgets/feature_safe_body.dart';
+import '../../../app/common/widgets_lib/shared_widgets/glass_bottom_nav_bar.dart';
+import '../../../app/core/shell/home_shell_controller.dart';
 import '../../../widgets/app_loader/app_loading_overlay.dart';
 import 'helpers/pose_start_flow_helper.dart';
 import 'helpers/routine_today_progress_helper.dart';
@@ -36,6 +39,7 @@ class TodayRoutineDetailPage extends StatefulWidget {
   final String dayKey;
   final String? userId;
   final Map? routineMetadata;
+  final bool embeddedInShell;
 
   const TodayRoutineDetailPage({
     super.key,
@@ -44,6 +48,7 @@ class TodayRoutineDetailPage extends StatefulWidget {
     required this.dayKey,
     this.userId,
     this.routineMetadata,
+    this.embeddedInShell = false,
   });
 
   @override
@@ -263,10 +268,24 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
     final isTestUser =
         Globals.sharedPreferences.getBool('is_test_user') ?? false;
     // Keep Scaffold outside Obx so FAB Hero is not duplicated during reactive rebuilds.
+    final shellFabInset = widget.embeddedInShell
+        ? GlassBottomNavBar.reservedHeight(context)
+        : 0.0;
+
     return Scaffold(
       backgroundColor: HomeScreenTheme.routineDetailPageBackground(context),
-      endDrawer: CustomDrawer(),
-      appBar: RoutineYogaDetailAppBar(title: widget.routineName),
+      endDrawer: widget.embeddedInShell ? null : CustomDrawer(),
+      appBar: RoutineYogaDetailAppBar(
+        title: widget.routineName,
+        showBackButton: !widget.embeddedInShell,
+        onMenuTap: widget.embeddedInShell
+            ? () {
+                if (Get.isRegistered<HomeShellController>()) {
+                  Get.find<HomeShellController>().openEndDrawer();
+                }
+              }
+            : null,
+      ),
       body: Obx(() {
         if (c.isLoading.value) {
           return const AppFullScreenLoader(
@@ -312,7 +331,9 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
             ? _buildTabView(context, isTestUser)
             : _buildListView(context, isTestUser);
       }),
-      floatingActionButton: Obx(() {
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: shellFabInset),
+        child: Obx(() {
         if (c.isLoading.value || c.todayYogas.isEmpty) {
           return const SizedBox.shrink();
         }
@@ -353,7 +374,15 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
           ),
         );
       }),
+      ),
     );
+  }
+
+  double _listBottomGap(BuildContext context) {
+    if (widget.embeddedInShell) {
+      return FeatureShellScrollPadding.list(context).bottom;
+    }
+    return 80;
   }
 
   Widget _buildYogaPoseGridCard(
@@ -490,14 +519,16 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
                               ),
                             ),
                           ),
-                        const SliverToBoxAdapter(child: SizedBox(height: 80)),
+                        SliverToBoxAdapter(
+                          child: SizedBox(height: _listBottomGap(context)),
+                        ),
                       ],
                     ),
                   );
                 }).toList(),
               ),
             ),
-            const SizedBox(height: 80),
+            SizedBox(height: _listBottomGap(context)),
           ],
         ),
       ),
@@ -569,7 +600,9 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
                   ),
                 ),
               ),
-            const SliverToBoxAdapter(child: SizedBox(height: 80)),
+            SliverToBoxAdapter(
+              child: SizedBox(height: _listBottomGap(context)),
+            ),
           ],
         ),
       );

@@ -9,10 +9,12 @@ class RoutineYogaDetailAppBar extends StatelessWidget implements PreferredSizeWi
     super.key,
     required this.title,
     this.onMenuTap,
+    this.showBackButton = true,
   });
 
   final String title;
   final VoidCallback? onMenuTap;
+  final bool showBackButton;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -32,10 +34,13 @@ class RoutineYogaDetailAppBar extends StatelessWidget implements PreferredSizeWi
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       centerTitle: true,
-      leading: IconButton(
-        icon: Icon(Icons.arrow_back_ios_new_rounded, color: fg, size: 20),
-        onPressed: () => Navigator.of(context).maybePop(),
-      ),
+      automaticallyImplyLeading: showBackButton,
+      leading: showBackButton
+          ? IconButton(
+              icon: Icon(Icons.arrow_back_ios_new_rounded, color: fg, size: 20),
+              onPressed: () => Navigator.of(context).maybePop(),
+            )
+          : null,
       title: Text(
         title,
         maxLines: 1,

@@ -31,10 +31,10 @@ class CameraApiService extends GetxService {
     final req = RequestObject(uri: path, payload: payload);
     try {
       final res = await _api!.post(req, protected: protected);
-
-      return res.isNotEmpty;
+      if (res.containsKey('error')) return false;
+      return res.containsKey('message') || res.isNotEmpty;
     } catch (e) {
-      rethrow;
+      return false;
     }
   }
 

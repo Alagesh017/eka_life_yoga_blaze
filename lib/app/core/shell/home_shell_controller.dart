@@ -15,16 +15,23 @@ import '../org/org_membership_service.dart';
 import '../services/logged_in_access_permissions.dart';
 import '../../../features/custom_routines/view/my_routines_page.dart';
 import '../../../features/step_counter/step_counter_home_bootstrap.dart';
-import '../../../features/yoga/activity_page/activity_page.dart';
 import '../../../features/home_screen/view/home_page.dart';
+import '../../../features/home_screen/view/yoga_menu_tab_page.dart';
 import '../../../features/home_screen/view/meditation_home_page_stub.dart';
 import '../../../features/step_counter/step_counter_page.dart';
 import '../../../features/home_screen/controller/home_controller.dart';
 import '../../../features/home_screen/service/meditation_service.dart';
+import '../../../features/user_profile/bindings/user_profile_bindings.dart';
+import '../../../features/user_profile/controllers/user_profile_controller.dart';
 import '../../../features/workout_time/view/workout_time_page.dart';
 
 /// State for the main tab shell (yoga home + floating bottom nav + drawer).
 class HomeShellController extends GetxController {
+  static const int homeTabIndex = 0;
+  static const int yogaTabIndex = 1;
+  static const int meditationTabIndex = 2;
+  static const int stepsTabIndex = 3;
+  static const int routineTabIndex = 4;
   static const int tabCount = 5;
 
   final GlobalKey<ScaffoldState> shellScaffoldKey = GlobalKey<ScaffoldState>();
@@ -32,10 +39,10 @@ class HomeShellController extends GetxController {
 
   final List<Widget> pages = [
     HomePage(),
+    const YogaMenuTabPage(),
     const MeditationHomePageStub(),
     StepCounterPage(),
     MyRoutinesPage(),
-    const YogaActivityPage(),
   ];
 
   final RxInt currentIndex = 0.obs;
@@ -74,19 +81,28 @@ class HomeShellController extends GetxController {
         (_) => StepCounterHomeBootstrap.startWhenHomeVisible(),
       ),
     );
+    unawaited(_bootstrapUserProfile());
+  }
+
+  static Future<void> _bootstrapUserProfile() async {
+    UserProfileBindings.ensureRegistered();
+    if (!Get.isRegistered<UserProfileController>()) return;
+    await Get.find<UserProfileController>().fetchUser();
   }
 
   void openEndDrawer() {
     shellScaffoldKey.currentState?.openEndDrawer();
   }
 
-  void onNavTap(int i) {
-    if (i == currentIndex.value) return;
+  void onNavTap(int i, {bool force = false}) {
+    if (!force && i == currentIndex.value) return;
     dismissTabOverlays(shellScaffoldKey.currentContext);
     FocusManager.instance.primaryFocus?.unfocus();
     currentIndex.value = i;
-    if (i == 0) {
+    if (i == homeTabIndex) {
       unawaited(refreshHomeDashboard());
+    } else if (i == yogaTabIndex && Get.isRegistered<HomeController>()) {
+      Get.find<HomeController>().resetToCurrentDay();
     }
   }
 
@@ -102,10 +118,10 @@ class HomeShellController extends GetxController {
     }
   }
 
-  /// Switch shell tab (e.g. from drawer) and refresh home stats when landing on Yoga.
-  void openTab(int index) {
+  /// Switch shell tab (e.g. from drawer) and refresh home stats when landing on home.
+  void openTab(int index, {bool force = false}) {
     if (index < 0 || index >= pages.length) return;
-    onNavTap(index);
+    onNavTap(index, force: force);
   }
 
   Future<void> refreshHomeDashboard() async {
@@ -144,11 +160,10 @@ class HomeShellController extends GetxController {
     final tabParam = router.state.uri.queryParameters['tab'];
     if (tabParam == null) return;
     final tabIndex = int.tryParse(tabParam);
-    if (tabIndex != null && tabIndex >= 0 && tabIndex < tabCount) {
-      currentIndex.value = tabIndex;
-      if (tabIndex == 0) {
-        unawaited(refreshHomeDashboard());
-      }
+    if (tabIndex == null || tabIndex < 0 || tabIndex >= tabCount) return;
+    currentIndex.value = tabIndex;
+    if (tabIndex == homeTabIndex) {
+      unawaited(refreshHomeDashboard());
     }
   }
 

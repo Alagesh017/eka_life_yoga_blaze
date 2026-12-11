@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../view/helpers/home_screen_theme.dart';
+import 'home_day_content.dart';
 
 class HomeTodayYogaCarousel extends StatefulWidget {
   const HomeTodayYogaCarousel({
@@ -16,35 +17,9 @@ class HomeTodayYogaCarousel extends StatefulWidget {
   final VoidCallback? onStartTodayYoga;
   final VoidCallback? onSelectRoutine;
 
-  static const Map<int, String> dayAssets = {
-    1: 'assets/mon.png',
-    2: 'assets/tue.png',
-    3: 'assets/wed.png',
-    4: 'assets/thu.png',
-    5: 'assets/fri.png',
-    6: 'assets/sat.png',
-    7: 'assets/sun.png',
-  };
-
-  static const Map<int, String> dayLabels = {
-    1: 'Monday',
-    2: 'Tuesday',
-    3: 'Wednesday',
-    4: 'Thursday',
-    5: 'Friday',
-    6: 'Saturday',
-    7: 'Sunday',
-  };
-
-  static const Map<int, String> dayQuotes = {
-    1: 'Begin the week grounded—one steady breath at a time.',
-    2: 'Strength grows quietly when you show up for yourself.',
-    3: 'Find balance in movement and stillness.',
-    4: 'Let gratitude flow through every pose.',
-    5: 'Celebrate progress, not perfection.',
-    6: 'Restore your body; soften your mind.',
-    7: 'Rest deeply. You have earned this pause.',
-  };
+  static Map<int, String> get dayAssets => HomeDayContent.dayAssets;
+  static Map<int, String> get dayLabels => HomeDayContent.dayLabels;
+  static Map<int, String> get dayQuotes => HomeDayContent.dayQuotes;
 
   @override
   State<HomeTodayYogaCarousel> createState() => _HomeTodayYogaCarouselState();
@@ -263,7 +238,7 @@ class _HomeTodayYogaCarouselState extends State<HomeTodayYogaCarousel> {
                           right: 20,
                           top: 56,
                           child: Text(
-                            '“$quote”',
+                            quote,
                             textAlign: TextAlign.center,
                             style: GoogleFonts.poppins(
                               fontSize: 13,

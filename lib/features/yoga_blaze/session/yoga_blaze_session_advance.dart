@@ -4,6 +4,8 @@ import 'package:get/get.dart';
 import '../../../app/common/utils/timezone_utils.dart';
 import '../../../app/core/api_end_points/uri_constants.dart';
 import '../../../app/core/config/globals.dart';
+import '../../yoga/activity_page/helpers/yoga_activity_refresh.dart';
+import '../../yoga/activity_page/helpers/yoga_activity_user_id.dart';
 import '../../yoga/camera_view/controllers/camera_view_controller.dart';
 import '../../yoga/camera_view/services/camera_api_service.dart';
 import '../../yoga/camera_view/services/yoga_camera_launcher.dart';
@@ -173,7 +175,7 @@ class YogaBlazeSessionAdvance {
     int? yogaId,
   }) async {
     if (!Get.isRegistered<CameraViewController>()) return;
-    final userId = Globals.sharedPreferences.getString('user_id') ?? '';
+    final userId = resolveYogaActivityUserId();
     if (userId.isEmpty) return;
 
     final holdTime = Calculation.timer.elapsed.inSeconds;
@@ -206,6 +208,7 @@ class YogaBlazeSessionAdvance {
     final ok = await camCtrl.submitYogaData(URIConstants.yogadata, payload);
     if (ok) {
       YogaBlazeActivityLogger.markSessionSubmitted(args);
+      YogaActivityRefresh.notifySessionSaved();
     }
   }
 

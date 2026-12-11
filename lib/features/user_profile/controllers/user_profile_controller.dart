@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import '../../../app/core/config/globals.dart';
 import '../../../widgets/drawer/controllers/drawer_controller.dart';
 import '../services/user_profile_service.dart';
+import '../utils/profile_vitals_calculator.dart';
 
 class UserProfileController extends GetxController {
   UserProfileController({required this.service});
@@ -38,10 +39,15 @@ class UserProfileController extends GetxController {
           final map = Map<String, dynamic>.from(
             jsonDecode(cachedRaw) as Map<dynamic, dynamic>,
           );
-          userData.value = _mergeMissingProfileFields(
-            map,
-            _profileFromPrefs(userEmail),
+          final merged = ProfileVitalsCalculator.enrichMap(
+            _mergeMissingProfileFields(
+              map,
+              _profileFromPrefs(userEmail),
+            ),
           );
+          userData.value = merged;
+          // ignore: unawaited_futures
+          _persistProfilePrefs(merged);
           // ignore: unawaited_futures
           _fetchUserFromNetwork(userEmail, hadCache: true);
           return;
@@ -50,7 +56,10 @@ class UserProfileController extends GetxController {
 
       final synthetic = _profileFromPrefs(userEmail);
       if (synthetic.isNotEmpty) {
-        userData.value = synthetic;
+        final merged = ProfileVitalsCalculator.enrichMap(synthetic);
+        userData.value = merged;
+        // ignore: unawaited_futures
+        _persistProfilePrefs(merged);
       }
       // ignore: unawaited_futures
       _fetchUserFromNetwork(userEmail, hadCache: synthetic.isNotEmpty);
@@ -101,7 +110,9 @@ class UserProfileController extends GetxController {
     try {
       final res = await service.getUserByEmail(userEmail);
       if (res['status'] == 'success' && res['user'] != null) {
-        final u = Map<String, dynamic>.from(res['user'] as Map);
+        final u = ProfileVitalsCalculator.enrichMap(
+          Map<String, dynamic>.from(res['user'] as Map),
+        );
         userData.value = u;
         errorMessage.value = null;
         await _persistProfilePrefs(u);

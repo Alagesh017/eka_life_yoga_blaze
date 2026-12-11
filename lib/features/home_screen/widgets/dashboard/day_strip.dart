@@ -6,7 +6,9 @@ import '../../view/helpers/home_screen_theme.dart';
 import '../../controller/home_controller.dart';
 
 class DayStrip extends StatelessWidget {
-  DayStrip({super.key});
+  DayStrip({super.key, this.edgeInset = true});
+
+  final bool edgeInset;
 
   static const int _cardsPerPage = 4;
   static const double _tileHeight = 80.0;
@@ -80,6 +82,7 @@ class DayStrip extends StatelessWidget {
     final c = HomeController.to;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final horizontalPad = edgeInset ? _sectionHorizontalMargin : 0.0;
 
     return Obx(() {
       // Updated reads from controller.state
@@ -129,9 +132,7 @@ class DayStrip extends StatelessWidget {
 
       if (c.state.isLoading.value) {
         return Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: _sectionHorizontalMargin,
-          ),
+          padding: EdgeInsets.symmetric(horizontal: horizontalPad),
           child: SizedBox(
             height: _tileHeight + 22,
             child: Row(
@@ -154,9 +155,7 @@ class DayStrip extends StatelessWidget {
 
       if (days.isEmpty) {
         return Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: _sectionHorizontalMargin,
-          ),
+          padding: EdgeInsets.symmetric(horizontal: horizontalPad),
           child: Text(
             'No days selected. Tap Edit days to choose your schedule.',
             style: TextStyle(color: scheme.onSurfaceVariant),
@@ -170,9 +169,7 @@ class DayStrip extends StatelessWidget {
       }
 
       return Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: _sectionHorizontalMargin,
-        ),
+        padding: EdgeInsets.symmetric(horizontal: horizontalPad),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

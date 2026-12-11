@@ -270,7 +270,7 @@ class YogaCategoryController extends GetxController
     }
     final reloadToken = DateTime.now().millisecondsSinceEpoch.toString();
     
-    context.go('${Routes.yogaHome}?reload=$reloadToken&tab=3');
+    context.go('${Routes.yogaHome}?reload=$reloadToken&tab=4');
   }
 
   /// Navigate to My Routines page after setting as active
@@ -280,7 +280,7 @@ class YogaCategoryController extends GetxController
     }
     final reloadToken = DateTime.now().millisecondsSinceEpoch.toString();
     
-    context.go('${Routes.yogaHome}?reload=$reloadToken&tab=3');
+    context.go('${Routes.yogaHome}?reload=$reloadToken&tab=4');
   }
 
   /// Navigate to My Routines page (general purpose)
@@ -289,7 +289,7 @@ class YogaCategoryController extends GetxController
       return;
     }
     final reloadToken = DateTime.now().millisecondsSinceEpoch.toString();
-    context.go('${Routes.yogaHome}?reload=$reloadToken&tab=3');
+    context.go('${Routes.yogaHome}?reload=$reloadToken&tab=4');
   }
 
   @override

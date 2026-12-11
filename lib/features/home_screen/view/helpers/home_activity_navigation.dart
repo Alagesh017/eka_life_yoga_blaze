@@ -13,7 +13,7 @@ class HomeActivityNavigation {
   HomeActivityNavigation._();
 
   static void openSteps(BuildContext context) {
-    _openShellTab(context, 2, fallback: () {
+    _openShellTab(context, HomeShellController.stepsTabIndex, fallback: () {
       Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => StepCounterPage()),
       );
@@ -21,17 +21,15 @@ class HomeActivityNavigation {
   }
 
   static void openActivity(BuildContext context) {
-    _openShellTab(context, 4, fallback: () {
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => const YogaActivityPage(),
-        ),
-      );
-    });
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const YogaActivityPage(),
+      ),
+    );
   }
 
   static void openMeditation(BuildContext context) {
-    _openShellTab(context, 1, fallback: () {
+    _openShellTab(context, HomeShellController.meditationTabIndex, fallback: () {
       Navigator.of(context).push(
         MaterialPageRoute(builder: (_) => const MeditationHomePage()),
       );

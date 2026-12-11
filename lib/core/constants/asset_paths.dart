@@ -9,6 +9,7 @@ class AssetPaths {
   static const String onboardingWarrior = 'assets/onboarding_warrior.png';
 
   static const String authHeroImage = 'assets/images/girl.png';
+  static const String homePageHeroIcon = 'assets/home page icon.png';
 
   /// Weekday tiles (yoga days picker) — from Educer `assets/*.png`.
   static const Map<String, String> weekdayCardImages = {

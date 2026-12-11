@@ -9,21 +9,23 @@ import 'package:get/get.dart';
 import '../../../app/core/config/env_config.dart';
 import '../../../app/core/config/globals.dart';
 import '../../../app/core/config/product_ui_config.dart';
-import '../../../styles/themes/app_colors.dart';
 import 'routine_selection_page.dart';
 import '../../subscription/controller/subscription_controller.dart';
 import '../controller/home_controller.dart';
 import '../service/routine_service.dart';
 import '../widgets/dashboard/dashboard.dart';
+import '../widgets/dashboard/yoga_for_day_section_impl.dart';
+import '../widgets/dashboard/yoga_section_states.dart';
 import 'helpers/home_screen_theme.dart';
 import '../../../widgets/common_widgets/exit_confirmation_dialog.dart';
 import '../controller/routinedetail_controller.dart';
 import 'helpers/home_routine_detail_opener.dart';
+import 'helpers/home_start_today_yoga_opener.dart';
 import 'helpers/home_share_preview_opener.dart';
 import 'helpers/home_screen_utils.dart';
 import '../../../app/core/org/org_membership_prefs.dart';
 import '../../../app/core/shell/home_shell_controller.dart';
-import '../../../widgets/custom_appbar.dart';
+import '../../../widgets/drawer/controllers/drawer_controller.dart';
 import '../../yoga/bindings/yoga_bindings.dart';
 
 final String routinesEndpoint = '${EnvConfig.baseUrl}/yoga-routines/basic';
@@ -693,40 +695,39 @@ class HomePage extends StatelessWidget with WidgetsBindingObserver {
       },
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        appBar: CustomAppBar(
-          imagePath: 'assets/app_logo.png',
-          showMenu: true,
-          isHomePage: true,
-          showBrandTitle: true,
-          showHomeButton: false,
-          onShare: () => _openSharePreview(context),
-        ),
         body: Stack(
           fit: StackFit.expand,
           children: [
-            ColoredBox(color: HomeScreenTheme.pageBackground(context)),
-            RefreshIndicator(
-              onRefresh: _onRefresh,
-              color: AppColors.primaryColor,
-              child: Obx(() {
-                _refreshTick.value;
-                final hasRoutine = (_selectedRoutineId ?? 0) > 0;
-                return HomeDashboardContent(
-                  userName: (_userName != null && _userName!.isNotEmpty)
-                      ? _userName!
-                      : 'Yogi',
-                  loadingRoutine: _loadingPrefs,
-                  hasRoutine: hasRoutine,
-                  routineName: _selectedRoutineName,
-                  routineLevel: _selectedRoutineLevel,
-                  programLocked: OrgMembershipPrefs.lockMemberProgram,
-                  onChangeRoutine: () => _changeRoutine(context),
-                  onStartTodayYoga: () =>
-                      _onStartTodayYoga(context, controller, todayIso),
-                  onSelectRoutine: () => _changeRoutine(context),
-                );
-              }),
-            ),
+            ColoredBox(color: HomeScreenTheme.homeCanvas(context)),
+            Obx(() {
+              _refreshTick.value;
+              controller.selectedDay.value;
+              final hasRoutine = (_selectedRoutineId ?? 0) > 0;
+              final avatar = Get.isRegistered<DrawerControllerX>()
+                  ? Get.find<DrawerControllerX>().getProfileImage()
+                  : 'assets/images/girl.png';
+              return HomeDashboardContent(
+                userName: (_userName != null && _userName!.isNotEmpty)
+                    ? _userName!
+                    : 'Yogi',
+                avatarAsset: avatar,
+                loadingRoutine: _loadingPrefs,
+                hasRoutine: hasRoutine,
+                routineName: _selectedRoutineName,
+                routineLevel: _selectedRoutineLevel,
+                programLocked: OrgMembershipPrefs.lockMemberProgram,
+                onChangeRoutine: () => _changeRoutine(context),
+                onStartTodayYoga: () =>
+                    _onStartTodayYoga(context, controller, todayIso),
+                onSelectRoutine: () => _changeRoutine(context),
+                onRefresh: _onRefresh,
+                yogaSection: _buildYogaSectionContent(
+                  context,
+                  controller,
+                  todayIso,
+                ),
+              );
+            }),
           ],
         ),
       ),
@@ -738,25 +739,7 @@ class HomePage extends StatelessWidget with WidgetsBindingObserver {
     HomeController controller,
     int todayIso,
   ) async {
-    controller.resetToCurrentDay();
-    final hasRoutine = (_selectedRoutineId ?? 0) > 0;
-    if (!hasRoutine) {
-      if (!context.mounted) return;
-      await _changeRoutine(context);
-      return;
-    }
-    final mappedDayKey =
-        _routineMetadataDayKeyForIso(todayIso, controller);
-    if (mappedDayKey == null) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Today is a rest day in your schedule. Enjoy the break!'),
-        ),
-      );
-      return;
-    }
-    await _openTodayRoutineDetail(context, controller, mappedDayKey);
+    await HomeStartTodayYogaOpener.open(context);
   }
 
   Future<void> _openTodayRoutineDetail(
@@ -787,7 +770,6 @@ class HomePage extends StatelessWidget with WidgetsBindingObserver {
         ? _routineMetadataDayKeyForIso(selectedId, controller)
         : null;
     final hasScheduledSession = mappedDayKey != null;
-    final hasDay = selectedId != 0 && hasScheduledSession;
     final isCurrentDay = selectedId == todayIso;
     final isRestDay = hasRoutine &&
         selectedId != 0 &&
@@ -795,20 +777,29 @@ class HomePage extends StatelessWidget with WidgetsBindingObserver {
         !_isLoadingRoutineSchedule;
     final isRoutineAvailable = SubscriptionController.hasSubscription;
 
-    return YogaSectionContainer(
-      hasDay: hasDay,
-      hasRoutine: hasRoutine,
-      isRestDay: isRestDay,
-      isCurrentDay: isCurrentDay,
-      isLoadingRoutineSchedule: _isLoadingRoutineSchedule,
-      onOpenTodayRoutine: (mappedDayKey != null && isCurrentDay && isRoutineAvailable)
-          ? () => _openTodayRoutineDetail(
-                pageContext,
-                controller,
-                mappedDayKey,
-              )
-          : null,
-      isRoutineAvailable: isRoutineAvailable,
+    if (_isLoadingRoutineSchedule && hasRoutine) {
+      return const YogaSectionLoadingState();
+    }
+    if (isRestDay && hasRoutine) {
+      return const YogaSectionRestDayState();
+    }
+    if (!hasRoutine || selectedId == 0) {
+      return YogaSectionEmptyState(hasRoutine: hasRoutine);
+    }
+    if (mappedDayKey == null) {
+      return const YogaSectionRestDayState();
+    }
+
+    final routineId = _selectedRoutineId ?? 0;
+    if (routineId <= 0) {
+      return YogaSectionEmptyState(hasRoutine: hasRoutine);
+    }
+
+    return YogaForDaySection(
+      routineId: routineId,
+      dayKey: mappedDayKey,
+      enabled: isCurrentDay && isRoutineAvailable,
+      userId: _userId,
     );
   }
 }

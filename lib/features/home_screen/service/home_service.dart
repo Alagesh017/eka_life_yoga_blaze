@@ -153,6 +153,34 @@ class HomeService extends GetxService {
     return null;
   }
 
+  /// Past days' step totals for the home 7-day chart (JWT user, no path user_id).
+  Future<Map<String, dynamic>?> getHomeStepsWeek({
+    String tz = 'UTC',
+    DateTime? weekStart,
+    bool protected = true,
+  }) async {
+    try {
+      final queryParams = <String, String>{'tz': tz};
+      if (weekStart != null) {
+        queryParams['week_start'] =
+            '${weekStart.year}-${weekStart.month.toString().padLeft(2, '0')}-${weekStart.day.toString().padLeft(2, '0')}';
+      }
+      final res = await _api.get(
+        RequestObject(
+          uri: URIConstants.homeStepsWeek,
+          queryParameters: queryParams,
+        ),
+        protected: protected,
+      );
+      if (res['success'] == true) {
+        return Map<String, dynamic>.from(res as Map);
+      }
+    } catch (e) {
+      debugPrint('Error fetching home steps week: $e');
+    }
+    return null;
+  }
+
   /// Historical average daily calories burned (yoga + steps).
   Future<Map<String, dynamic>?> getAverageDailyCalories({
     String tz = 'UTC',

@@ -39,6 +39,7 @@ dependencies:
   syncfusion_flutter_gauges: ^24.2.9
   crypto: ^3.0.3
   shimmer: ^3.0.0
+  fl_chart: ^0.69.2
   table_calendar: ^3.1.3
   share_plus: ^10.0.0
   flutter_fortune_wheel: ^1.3.2
@@ -87,7 +88,15 @@ flutter:
 
   assets:
     - assets/
+    - assets/step_background.png
+    - assets/white_step_background.png
+    - assets/meditation_card_dark.png
+    - assets/meditation_card_light.png
+    - assets/Neon Fitness Walker in Motion.png
+    - assets/Serene Meditation in Cosmic Light.png
+    - assets/white_Serene Meditation in Cosmic Light.png
     - assets/images/
+    - assets/home_assets/
     - assets/icon/
     - assets/audio/
     - assets/audio/CameraView.mp3

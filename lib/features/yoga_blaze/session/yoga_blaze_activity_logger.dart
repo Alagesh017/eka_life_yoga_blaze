@@ -1,10 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 
 import '../../../app/common/utils/timezone_utils.dart';
 import '../../../app/core/api_end_points/uri_constants.dart';
 import '../../../app/core/config/globals.dart';
+import '../../yoga/activity_page/helpers/yoga_activity_refresh.dart';
+import '../../yoga/activity_page/helpers/yoga_activity_user_id.dart';
 import '../../yoga/bindings/yoga_bindings.dart';
 import '../../yoga/camera_view/controllers/camera_view_controller.dart';
 import '../../yoga/camera_view/services/yoga_camera_launcher.dart';
@@ -36,8 +39,11 @@ class YogaBlazeActivityLogger {
     }
     if (!Get.isRegistered<CameraViewController>()) return;
 
-    final userId = Globals.sharedPreferences.getString('user_id') ?? '';
+    final userId = resolveYogaActivityUserId();
     if (userId.isEmpty) return;
+
+    final resolvedYogaId =
+        yogaId ?? args.yogaCodeId ?? args.yogaId ?? args.resolveYogaCodeId();
 
     final yogaIndex = args.initialYogaIndex;
     final yogaName = args.allYogaNames.length > yogaIndex
@@ -53,7 +59,7 @@ class YogaBlazeActivityLogger {
       'timestamp': localTs,
       'client_local_time': localTs,
       'timestamp_is_local': true,
-      if (yogaId != null) 'yoga_id': yogaId,
+      if (resolvedYogaId != null) 'yoga_id': resolvedYogaId,
       'yogaName': yogaName,
       'totalTime': 0,
       'accuracy': 0,
@@ -65,9 +71,16 @@ class YogaBlazeActivityLogger {
     final ok = await camCtrl.submitYogaData(URIConstants.yogadata, payload);
     if (ok) {
       _loggedEnterKeys.add(key);
-      if (Get.isRegistered<HomeController>()) {
-        await HomeController.to.refreshOnHomeVisible(force: true);
-      }
+      await _notifySaved();
+    } else {
+      debugPrint('[YogaBlazeActivityLogger] enter save failed: $yogaName');
+    }
+  }
+
+  static Future<void> _notifySaved() async {
+    YogaActivityRefresh.notifySessionSaved();
+    if (Get.isRegistered<HomeController>()) {
+      await HomeController.to.refreshOnHomeVisible(force: true);
     }
   }
 
@@ -86,8 +99,11 @@ class YogaBlazeActivityLogger {
     }
     if (!Get.isRegistered<CameraViewController>()) return;
 
-    final userId = Globals.sharedPreferences.getString('user_id') ?? '';
+    final userId = resolveYogaActivityUserId();
     if (userId.isEmpty) return;
+
+    final resolvedYogaId =
+        yogaId ?? args.yogaCodeId ?? args.yogaId ?? args.resolveYogaCodeId();
 
     final elapsed = Calculation.timer.elapsed.inSeconds;
     final peak = Calculation.maxAccuracy;
@@ -118,7 +134,7 @@ class YogaBlazeActivityLogger {
       'timestamp': localTs,
       'client_local_time': localTs,
       'timestamp_is_local': true,
-      if (yogaId != null) 'yoga_id': yogaId,
+      if (resolvedYogaId != null) 'yoga_id': resolvedYogaId,
       'yogaName': yogaName,
       'totalTime': totalForPayload,
       'accuracy': accuracy,
@@ -132,9 +148,9 @@ class YogaBlazeActivityLogger {
     final ok = await camCtrl.submitYogaData(URIConstants.yogadata, payload);
     if (ok) {
       _loggedSessionKeys.add(key);
-      if (Get.isRegistered<HomeController>()) {
-        await HomeController.to.refreshOnHomeVisible(force: true);
-      }
+      await _notifySaved();
+    } else {
+      debugPrint('[YogaBlazeActivityLogger] exit save failed: $yogaName');
     }
   }
 

@@ -58,6 +58,10 @@ class HomeScreenTheme {
   /// Opaque shell/page fill — avoids previous route/tab bleeding through on nav.
   static Color pageBackground(BuildContext context) => contentCanvas(context);
 
+  /// Home dashboard canvas (soft grey light / true black dark).
+  static Color homeCanvas(BuildContext context) =>
+      isDark(context) ? AppColors.black : const Color(0xFFE8EDF3);
+
   /// Opaque panels / bars on top of the gradient.
   static Color contentCanvas(BuildContext context) =>
       isDark(context) ? AppColors.black : AppColors.white;

@@ -5,8 +5,8 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../styles/themes/app_colors.dart';
 import '../../view/helpers/home_activity_navigation.dart';
-import '../../view/helpers/home_promo_card_assets.dart';
 import '../../view/helpers/home_screen_theme.dart';
+import 'home_promo_card_background.dart';
 
 /// Step counter home card — glass stat panel + CTA (not yoga play-button style).
 class HomeStepsPromoCard extends StatelessWidget {
@@ -28,7 +28,7 @@ class HomeStepsPromoCard extends StatelessWidget {
         isDark ? Colors.white.withValues(alpha: 0.85) : AppColors.grey600;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Material(
         elevation: isDark ? 4 : 0,
         shadowColor: accent.withValues(alpha: isDark ? 0.25 : 0.12),
@@ -45,16 +45,7 @@ class HomeStepsPromoCard extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Image.asset(
-                  HomePromoCardAssets.steps(context),
-                  fit: BoxFit.cover,
-                  alignment: Alignment.centerLeft,
-                  errorBuilder: (_, __, ___) => Container(
-                    color: isDark
-                        ? const Color(0xFF0A1628)
-                        : AppColors.grey100,
-                  ),
-                ),
+                const HomePromoCardBackground.steps(),
                 if (isDark)
                   DecoratedBox(
                     decoration: BoxDecoration(

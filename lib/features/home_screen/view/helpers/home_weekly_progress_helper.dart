@@ -21,6 +21,42 @@ class HomeWeeklyProgressBundle {
 class HomeWeeklyProgressHelper {
   HomeWeeklyProgressHelper._();
 
+  /// Fills 7-day step arrays from API `steps_daily` list (Mon–Sun).
+  static void applyStepsDailyList({
+    required dynamic stepsRaw,
+    required DateTime weekStart,
+    required List<int> dailySteps,
+    required List<double> dailyStepKcal,
+  }) {
+    final normalizedStart =
+        DateTime(weekStart.year, weekStart.month, weekStart.day);
+    for (var i = 0; i < 7; i++) {
+      dailySteps[i] = 0;
+      dailyStepKcal[i] = 0;
+    }
+    if (stepsRaw is! List) return;
+
+    for (final row in stepsRaw) {
+      if (row is! Map) continue;
+      final map = Map<String, dynamic>.from(row);
+      final key = MeditationService.normalizeDateKey(map['date']);
+      if (key.isEmpty) continue;
+      final parsed = DateTime.tryParse(key);
+      if (parsed == null) continue;
+      final idx = DateTime(parsed.year, parsed.month, parsed.day)
+          .difference(normalizedStart)
+          .inDays;
+      if (idx < 0 || idx > 6) continue;
+      final steps = (map['steps'] as num?)?.toInt() ?? 0;
+      final kcal = (map['calories'] as num?)?.toDouble() ??
+          steps * WeeklyStepStatsHelper.kCaloriesPerStep;
+      if (steps >= dailySteps[idx]) {
+        dailySteps[idx] = steps;
+        dailyStepKcal[idx] = kcal;
+      }
+    }
+  }
+
   static String _dateKey(DateTime d) {
     return '${d.year}-'
         '${d.month.toString().padLeft(2, '0')}-'
@@ -83,26 +119,12 @@ class HomeWeeklyProgressHelper {
 
     final dailySteps = List<int>.filled(7, 0);
     final dailyStepKcal = List<double>.filled(7, 0);
-    final stepsRaw = response['steps_daily'];
-    if (stepsRaw is List) {
-      for (final row in stepsRaw) {
-        if (row is! Map) continue;
-        final map = Map<String, dynamic>.from(row);
-        final key = MeditationService.normalizeDateKey(map['date']);
-        if (key.isEmpty) continue;
-        final parsed = DateTime.tryParse(key);
-        if (parsed == null) continue;
-        final idx = DateTime(parsed.year, parsed.month, parsed.day)
-            .difference(normalizedStart)
-            .inDays;
-        if (idx < 0 || idx > 6) continue;
-        final steps = (map['steps'] as num?)?.toInt() ?? 0;
-        final kcal = (map['calories'] as num?)?.toDouble() ??
-            steps * WeeklyStepStatsHelper.kCaloriesPerStep;
-        dailySteps[idx] = steps;
-        dailyStepKcal[idx] = kcal;
-      }
-    }
+    applyStepsDailyList(
+      stepsRaw: response['steps_daily'],
+      weekStart: normalizedStart,
+      dailySteps: dailySteps,
+      dailyStepKcal: dailyStepKcal,
+    );
 
     var stepWeekKcal = 0.0;
     for (final k in dailyStepKcal) {

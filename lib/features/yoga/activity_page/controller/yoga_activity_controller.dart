@@ -200,15 +200,22 @@ class YogaActivityController extends ChangeNotifier {
 
   bool _isVisibleActivitySession(Map<String, dynamic> a) {
     if (a['session_started'] == true) return false;
+    if (SequenceActivityHelpers.isSequenceSession(a)) return true;
+    final status = (a['completion_status'] ?? '').toString().toLowerCase();
+    if (status == 'partial' || status == 'completed' || status == 'exceeded') {
+      return true;
+    }
     final hold = a['holdTime'];
     final acc = a['accuracy'];
     final total = a['totalTime'];
     final holdN = hold is num ? hold.toDouble() : 0.0;
     final accN = acc is num ? acc.toDouble() : 0.0;
     final totalN = total is num ? total.toDouble() : 0.0;
-    if (SequenceActivityHelpers.isSequenceSession(a)) return true;
-    if (holdN <= 0 && accN <= 0 && totalN <= 1) return false;
-    return true;
+    if (holdN > 0 || accN > 0 || totalN > 1) return true;
+    if (a['yoga_id'] != null || (a['yogaName']?.toString().isNotEmpty ?? false)) {
+      return totalN >= 0;
+    }
+    return false;
   }
 
   bool _within(TimeOfDay a) {

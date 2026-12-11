@@ -660,7 +660,10 @@ class StepCounterPageController extends GetxController {
     if (!Platform.isAndroid || healthPlatformReady.value) return;
     if (!context.mounted) return;
     if (Get.isRegistered<HomeShellController>()) {
-      if (Get.find<HomeShellController>().currentIndex.value != 2) return;
+      if (Get.find<HomeShellController>().currentIndex.value !=
+          HomeShellController.stepsTabIndex) {
+        return;
+      }
     }
     final pal = _Pal.of(context);
     final install = await showDialog<bool>(
@@ -962,9 +965,6 @@ class _StepCounterPageState extends State<StepCounterPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    if (mounted) {
-      HomeShellController.dismissTabOverlays(context);
-    }
     super.dispose();
   }
 
