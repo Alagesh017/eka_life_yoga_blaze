@@ -9,10 +9,9 @@ import '../../controller/home_controller.dart';
 import '../../view/helpers/activity_share_metrics_helper.dart';
 import '../../view/helpers/home_screen_theme.dart';
 import '../../view/helpers/home_today_progress_snapshot.dart';
-import '../../view/helpers/meditation_duration_format.dart';
 import 'home_dashboard_content.dart';
 
-/// Steps week chart + meditation / hold / calories cards (below hero).
+/// Steps-this-week chart for the home scroll area.
 class HomeWeeklyActivitySection extends StatelessWidget {
   const HomeWeeklyActivitySection({super.key, this.edgeInset = true});
 
@@ -20,20 +19,17 @@ class HomeWeeklyActivitySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted = HomeScreenTheme.mutedText(context);
     final heading = HomeScreenTheme.headingText(context);
     final hPad = edgeInset ? 16.0 : HomeDashboardContentAlign.horizontal;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 0),
+      padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 0),
       child: Obx(() {
         if (!Get.isRegistered<HomeController>()) {
           return _emptyStats(context);
         }
         final controller = Get.find<HomeController>();
         HomeTodayProgressSnapshot.watchReactiveValues(controller);
-        final snap = HomeTodayProgressSnapshot.fromController(controller);
-        final yogaDone = _todayYogaDoneLabel(controller);
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -47,49 +43,8 @@ class HomeWeeklyActivitySection extends StatelessWidget {
                 letterSpacing: -0.2,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             const _StepsWeekChart(accent: AppColors.tealCyan),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: _ActivityStatCard(
-                    icon: Icons.spa_rounded,
-                    iconColor: const Color(0xFF3F9400),
-                    label: 'Meditation',
-                    value: MeditationDurationFormat.display(snap.meditationSec),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _ActivityStatCard(
-                    icon: Icons.self_improvement_rounded,
-                    iconColor: AppColors.lavenderPurple,
-                    label: 'Yoga',
-                    value: yogaDone.$1,
-                    subtitle: yogaDone.$2,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _ActivityStatCard(
-                    icon: Icons.local_fire_department_rounded,
-                    iconColor: const Color(0xFFE85D4C),
-                    label: 'Calories',
-                    value: '${snap.totalBurnKcal}',
-                    subtitle:
-                        'Yoga ${snap.yogaKcal} · Walk ${snap.stepKcal}',
-                  ),
-                ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                'Today’s activity at a glance',
-                style: GoogleFonts.poppins(fontSize: 11, color: muted),
-              ),
-            ),
           ],
         );
       }),
@@ -110,67 +65,8 @@ class HomeWeeklyActivitySection extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         const _StepsWeekChart(accent: AppColors.tealCyan),
-        const SizedBox(height: 14),
-        const Row(
-          children: [
-            Expanded(
-              child: _ActivityStatCard(
-                icon: Icons.spa_rounded,
-                iconColor: Color(0xFF3F9400),
-                label: 'Meditation',
-                value: '0m',
-              ),
-            ),
-            SizedBox(width: 10),
-            Expanded(
-              child: _ActivityStatCard(
-                icon: Icons.self_improvement_rounded,
-                iconColor: AppColors.lavenderPurple,
-                label: 'Yoga',
-                value: '0/0',
-                subtitle: 'No poses yet',
-              ),
-            ),
-            SizedBox(width: 10),
-            Expanded(
-              child: _ActivityStatCard(
-                icon: Icons.local_fire_department_rounded,
-                iconColor: Color(0xFFE85D4C),
-                label: 'Calories',
-                value: '0',
-                subtitle: 'Yoga 0 · Walk 0',
-              ),
-            ),
-          ],
-        ),
       ],
     );
-  }
-
-  static (String, String) _todayYogaDoneLabel(HomeController controller) {
-    final todayIso = DateTime.now().weekday;
-    final dayId = controller.state.selectedDay.value;
-    final lookupId = dayId != 0 ? dayId : todayIso;
-    final scheduled = controller.state.routinesByDayId[lookupId]?.length ?? 0;
-
-    var practiced = 0;
-    final dates = controller.state.dailyDates;
-    final holds = controller.state.dailyHoldTimeData;
-    final now = DateTime.now();
-    for (var i = 0; i < dates.length && i < holds.length; i++) {
-      final d = dates[i];
-      if (d.year == now.year && d.month == now.month && d.day == now.day) {
-        if (holds[i] > 0) practiced = practiced > 0 ? practiced : 1;
-        break;
-      }
-    }
-
-    final total = scheduled > 0 ? scheduled : (practiced > 0 ? practiced : 0);
-  final done = practiced > 0 && total > 0 ? practiced.clamp(1, total) : 0;
-    if (total == 0) {
-      return ('0', 'No session today');
-    }
-    return ('$done/$total', 'Poses today');
   }
 
   static String _compactSteps(int steps) {
@@ -566,94 +462,4 @@ class _StepsAreaLinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _StepsAreaLinePainter oldDelegate) => true;
-}
-
-class _ActivityStatCard extends StatelessWidget {
-  const _ActivityStatCard({
-    required this.icon,
-    required this.iconColor,
-    required this.label,
-    required this.value,
-    this.subtitle,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String label;
-  final String value;
-  final String? subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = HomeScreenTheme.isDark(context);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
-      decoration: BoxDecoration(
-        color: HomeScreenTheme.cardSurface(context),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.fromBorderSide(HomeScreenTheme.lightThemeCardBorder(context)),
-        boxShadow: dark
-            ? null
-            : [
-                BoxShadow(
-                  color: AppColors.deepIndigo.withValues(alpha: 0.05),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: dark ? 0.18 : 0.12),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Icon(icon, size: 28, color: iconColor),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.poppins(
-              fontSize: 10,
-              fontWeight: FontWeight.w500,
-              color: HomeScreenTheme.mutedText(context),
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.poppins(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: HomeScreenTheme.headingText(context),
-              height: 1.1,
-            ),
-          ),
-          if (subtitle != null && subtitle!.isNotEmpty) ...[
-            const SizedBox(height: 2),
-            Text(
-              subtitle!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.poppins(
-                fontSize: 9,
-                fontWeight: FontWeight.w500,
-                color: HomeScreenTheme.mutedText(context),
-                height: 1.2,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 }

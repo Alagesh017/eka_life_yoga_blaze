@@ -4,6 +4,7 @@ import '../../../../app/common/widgets_lib/shared_widgets/feature_safe_body.dart
 import '../../../../styles/themes/app_colors.dart';
 import 'home_activity_quick_access_row.dart';
 import 'home_daily_metrics_card.dart';
+import 'home_dual_leaderboard_section.dart';
 import 'home_hero_panel.dart';
 import 'home_weekly_activity_section.dart';
 import 'home_yoga_live_tracking_card.dart';
@@ -25,11 +26,22 @@ abstract final class HomeHeroLayout {
     return HomeYogaLiveTrackingCard.heroOverlapExtent;
   }
 
+  /// Nudges the fixed carousel slightly higher onto the hero.
+  static const double liveCardVerticalLift = 28;
+
+  /// Gap between the fixed carousel and the first scroll section.
+  static const double liveCardBottomGap = 14;
+
   /// Top offset for the hero-spanning live card (matches prior overlap layout).
   static double liveCardTop(BuildContext context) {
     final heroHeight = panelHeight(context);
     final cardOverlap = liveCardOverlap(context);
-    return heroHeight - cardOverlap + 4;
+    return heroHeight - cardOverlap + 4 - liveCardVerticalLift;
+  }
+
+  static double scrollTopInsetBelowHero(BuildContext context) {
+    final cardOverlap = liveCardOverlap(context);
+    return cardOverlap + 2 - liveCardVerticalLift + liveCardBottomGap;
   }
 }
 
@@ -70,7 +82,6 @@ class HomeDashboardContent extends StatelessWidget {
     final displayName = userName.trim().isEmpty ? 'Yogi' : userName.trim();
     final bottomPad = FeatureShellScrollPadding.list(context).bottom;
     final heroHeight = HomeHeroLayout.panelHeight(context);
-    final cardOverlap = HomeHeroLayout.liveCardOverlap(context);
     final cardTop = HomeHeroLayout.liveCardTop(context);
 
     final scrollBody = SingleChildScrollView(
@@ -78,14 +89,14 @@ class HomeDashboardContent extends StatelessWidget {
         parent: BouncingScrollPhysics(),
       ),
       padding: EdgeInsets.only(
-        top: cardOverlap + 2,
+        top: HomeHeroLayout.scrollTopInsetBelowHero(context),
         bottom: bottomPad,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(_hPad, 0, _hPad, 12),
+            padding: const EdgeInsets.fromLTRB(_hPad, 8, _hPad, 12),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 520),
@@ -94,7 +105,7 @@ class HomeDashboardContent extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(_hPad, 0, _hPad, 16),
+            padding: const EdgeInsets.fromLTRB(_hPad, 0, _hPad, 8),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 520),
@@ -103,6 +114,15 @@ class HomeDashboardContent extends StatelessWidget {
             ),
           ),
           const HomeWeeklyActivitySection(edgeInset: false),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(_hPad, 12, _hPad, 20),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: const HomeDualLeaderboardSection(),
+              ),
+            ),
+          ),
         ],
       ),
     );

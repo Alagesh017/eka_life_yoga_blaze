@@ -76,6 +76,7 @@ class HomeShellController extends GetxController {
     syncFromRoute(context);
     syncOrgMembershipIfNeeded();
     checkWorkoutTimePopup();
+    unawaited(StepCounterHomeBootstrap.startWhenHomeVisible());
     unawaited(
       LoggedInAccessPermissions.requestWhenHomeVisible().then(
         (_) => StepCounterHomeBootstrap.startWhenHomeVisible(),
@@ -129,6 +130,7 @@ class HomeShellController extends GetxController {
     if (Get.isRegistered<HomeController>()) {
       await HomeController.to.refreshOnHomeVisible(force: true);
     }
+    unawaited(StepCounterHomeBootstrap.startWhenHomeVisible());
   }
 
   void resetForSessionChange() {

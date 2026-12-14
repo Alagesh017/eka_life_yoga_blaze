@@ -141,15 +141,30 @@ class _HomeYogaLiveTrackingCardState extends State<HomeYogaLiveTrackingCard> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: List.generate(2, (i) {
                   final active = i == _pageIndex;
-                  return Container(
-                    width: active ? 8 : 6,
-                    height: active ? 8 : 6,
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: active
-                          ? pal.dotActive
-                          : pal.dotInactive,
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      if (_pageIndex == i) return;
+                      _pageController.animateToPage(
+                        i,
+                        duration: const Duration(milliseconds: 280),
+                        curve: Curves.easeOutCubic,
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        width: active ? 8 : 6,
+                        height: active ? 8 : 6,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: active ? pal.dotActive : pal.dotInactive,
+                        ),
+                      ),
                     ),
                   );
                 }),
@@ -212,7 +227,7 @@ class _YogaActivityPage extends StatelessWidget {
             timerText: HomeYogaLiveTrackingSnapshot.formatDuration(
               data.elapsedSeconds,
             ),
-            poseLabel: data.poseLabel,
+            poseLabel: 'Hold time',
             centerIcon: Icons.self_improvement_rounded,
           ),
         ),
@@ -276,8 +291,7 @@ class _StepsActivityPage extends StatelessWidget {
       children: [
         Expanded(
           flex: 34,
-          child: Align(
-            alignment: Alignment.centerLeft,
+          child: Center(
             child: Icon(
               Icons.directions_walk_rounded,
               size: 72,

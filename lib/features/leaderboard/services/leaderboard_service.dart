@@ -224,6 +224,7 @@ class LeaderboardService extends GetxService {
       'orgId': orgId,
       'calories': ((e['calories'] as num?) ?? 0).toDouble(),
       'accuracy': ((e['accuracy'] as num?) ?? 0).toDouble(),
+      'holdTime': ((e['hold_time'] as num?) ?? 0).toInt(),
       'rank': (e['rank'] as num?)?.toInt() ?? 0,
       'profileImageUrl': e['profile_image_url'],
     };

@@ -53,6 +53,7 @@ class URIConstants {
   static String yogadataUser(String userId) => '/yoga/data/$userId';
   static const String homeWeeklyProgress = '/home/weekly-progress';
   static const String homeStepsWeek = '/home/steps-week';
+  static const String homeStepsLeaderboard = '/home/steps-leaderboard';
   static const String homeAverageDailyCalories = '/home/average-daily-calories';
   static const String fetchCustomRoutine = '/routine/user';
   static const String deleteRoutine = '/yoga-routines';

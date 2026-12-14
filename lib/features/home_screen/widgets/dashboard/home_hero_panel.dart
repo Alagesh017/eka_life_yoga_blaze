@@ -63,6 +63,8 @@ class HomeHeroPanel extends StatelessWidget {
     final showForeground = layer != HomeHeroLayer.backgroundOnly;
     final cardReserve =
         HomeYogaLiveTrackingCard.heroOverlapExtent + 4;
+    // Keep in sync with [HomeDashboardContentAlign.horizontal].
+    const hPad = 16.0;
 
     return Stack(
       fit: StackFit.expand,
@@ -124,7 +126,7 @@ class HomeHeroPanel extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: EdgeInsets.fromLTRB(14, 4 * scale, 12, 0),
+                  padding: EdgeInsets.fromLTRB(hPad, 4 * scale, hPad, 0),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -141,7 +143,7 @@ class HomeHeroPanel extends StatelessWidget {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Padding(
-                      padding: const EdgeInsets.only(left: 6, right: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: hPad),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
