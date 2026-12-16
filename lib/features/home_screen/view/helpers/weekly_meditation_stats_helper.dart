@@ -84,6 +84,33 @@ class WeeklyMeditationStatsHelper {
     }
   }
 
+  /// Maps [stats.dailyData] into [dailySeconds] for Mon–Sun of [weekStart].
+  static void fillDailySecondsFromWeekly({
+    required MeditationWeeklyStats stats,
+    required DateTime weekStart,
+    required List<int> dailySeconds,
+  }) {
+    for (var i = 0; i < 7; i++) {
+      dailySeconds[i] = 0;
+    }
+    final normalizedStart =
+        DateTime(weekStart.year, weekStart.month, weekStart.day);
+    final byDate = <String, int>{};
+    for (final day in stats.dailyData) {
+      if (day.sessions.isEmpty && day.totalDurationSeconds <= 0) continue;
+      final key = MeditationService.normalizeDateKey(day.date);
+      if (key.isEmpty) continue;
+      final sec = _secondsForDay(day);
+      if (sec > (byDate[key] ?? 0)) {
+        byDate[key] = sec;
+      }
+    }
+    for (var i = 0; i < 7; i++) {
+      final key = _dateKey(normalizedStart.add(Duration(days: i)));
+      dailySeconds[i] = byDate[key] ?? 0;
+    }
+  }
+
   /// Fills [dailySeconds] (Mon–Sun) and returns total seconds for the week.
   static Future<int> loadWeekMeditationBreakdown({
     required DateTime weekStart,
@@ -99,21 +126,11 @@ class WeeklyMeditationStatsHelper {
     try {
       final stats = await _loadWeeklyStats(normalizedStart);
 
-      final byDate = <String, int>{};
-      for (final day in stats.dailyData) {
-        if (day.sessions.isEmpty && day.totalDurationSeconds <= 0) continue;
-        final key = MeditationService.normalizeDateKey(day.date);
-        if (key.isEmpty) continue;
-        final sec = _secondsForDay(day);
-        if (sec > (byDate[key] ?? 0)) {
-          byDate[key] = sec;
-        }
-      }
-
-      for (var i = 0; i < 7; i++) {
-        final key = _dateKey(normalizedStart.add(Duration(days: i)));
-        dailySeconds[i] = byDate[key] ?? 0;
-      }
+      fillDailySecondsFromWeekly(
+        stats: stats,
+        weekStart: normalizedStart,
+        dailySeconds: dailySeconds,
+      );
 
       await mergeInProgressSession(dailySeconds, normalizedStart);
 

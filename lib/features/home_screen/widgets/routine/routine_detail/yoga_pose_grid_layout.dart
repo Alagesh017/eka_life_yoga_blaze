@@ -8,22 +8,14 @@ class YogaPoseGridLayout {
   static const double gridSpacing = 12;
   static const double gridTopGap = 6;
 
-  /// Taller image area; footer fits title, %, and Start/Continue.
-  static const int imageFlex = 74;
-  static const int footerFlex = 36;
-
   static int crossAxisCount(BuildContext context) => 2;
 
   static double childAspectRatio(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    final cellWidth = (width -
-            horizontalPadding * 2 -
-            gridSpacing) /
-        2;
-    // Image area + footer must fit title, meta, and Start/Done (no overflow).
-    const footerMinHeight = 76.0;
-    final imageHeight = cellWidth * 0.88;
-    return cellWidth / (imageHeight + footerMinHeight);
+    final cellWidth =
+        (width - horizontalPadding * 2 - gridSpacing) / 2;
+    const libraryCardHeight = 118.0;
+    return cellWidth / libraryCardHeight;
   }
 
   static SliverGridDelegate gridDelegate(BuildContext context) {
@@ -63,25 +55,15 @@ class TodayYogaPosesSectionHeader extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              "Today's Yoga Poses",
+              'Pose Tracker & Library',
               style: GoogleFonts.poppins(
-                fontSize: 15,
+                fontSize: 16,
                 fontWeight: FontWeight.w700,
                 color: HomeScreenTheme.bodyText(context),
-                letterSpacing: -0.3,
+                letterSpacing: -0.35,
               ),
             ),
           ),
-          Text(
-            'Small steps. Big progress.',
-            style: GoogleFonts.poppins(
-              fontSize: 9,
-              fontWeight: FontWeight.w500,
-              color: HomeScreenTheme.mutedText(context),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Icon(Icons.spa_outlined, size: 14, color: accent.withValues(alpha: 0.85)),
         ],
       ),
     );

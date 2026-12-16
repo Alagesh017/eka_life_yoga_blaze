@@ -8,6 +8,7 @@ import '../../../app/common/widgets_lib/flash_snack_bar/flash_snack_bar_show.dar
 import '../../../app/core/auth/session_logout_helper.dart';
 import '../../../app/core/config/globals.dart';
 import '../../../features/step_counter/step_counter_home_bootstrap.dart';
+import '../../../app/core/services/permission_request_gate.dart';
 import '../../../features/step_counter/step_counter_permissions.dart';
 import '../../../styles/themes/app_colors.dart';
 import '../services/user_service.dart';
@@ -106,7 +107,9 @@ class DrawerControllerX extends GetxController with WidgetsBindingObserver {
 
     try {
       if (value) {
-        final status = await Permission.notification.request();
+        final status = await PermissionRequestGate.run(
+          () => Permission.notification.request(),
+        );
 
         if (status.isGranted) {
           isNotificationsEnabled.value = true;

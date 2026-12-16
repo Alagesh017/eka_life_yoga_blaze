@@ -4,8 +4,8 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../../../app/core/config/product_ui_config.dart';
 import '../../../../../styles/themes/app_colors.dart';
 import '../../../view/helpers/home_screen_theme.dart';
-import 'yoga_pose_grid_layout.dart';
 
+/// Library-style pose row card (Pose Tracker & Library).
 class YogaPoseCard extends StatelessWidget {
   final String yogaName;
   final int sets;
@@ -42,36 +42,36 @@ class YogaPoseCard extends StatelessWidget {
     this.isBlockedIncomplete = false,
   });
 
+  String _statusLabel(bool effCompleted, bool effPartial, bool effBlocked) {
+    if (isTestUser) return 'Active';
+    if (effCompleted) return 'Complete';
+    if (effBlocked) return 'Incomplete';
+    if (effPartial) return 'Active';
+    return 'Not started';
+  }
+
   @override
   Widget build(BuildContext context) {
     final accent = HomeScreenTheme.detailPrimary(context);
     final contentAvailable =
         ProductUiConfig.planGatedContentAvailable(isAvailable);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final cardBg =
-        isDark ? const Color(0xFF151B1E) : HomeScreenTheme.cardSurface(context);
+    final isDark = HomeScreenTheme.isDark(context);
 
-    // For test users: never mark done/blocked/partial — always "Start".
-    // Accuracy is still shown when available.
     final effCompleted = isTestUser ? false : isCompleted;
     final effBlocked = isTestUser ? false : isBlockedIncomplete;
     final effPartial = isTestUser ? false : isPartialProgress;
     final effLabel = isTestUser ? 'Start' : actionLabel;
 
-    final showProgressMeta = (effCompleted || effPartial) &&
-        achievedSecondsTotal != null &&
-        requiredSecondsTotal != null;
-    final metaText = showProgressMeta
-        ? '$sets sets • ${seconds}s • $achievedSecondsTotal/$requiredSecondsTotal s'
-        : '$sets sets • ${seconds}s each';
-
     final percent = effCompleted
         ? (timePercent > 0 ? timePercent : 100)
         : timePercent;
-    final showProgressUi = (effCompleted || effPartial) && percent > 0;
-    final showTestAccuracy = isTestUser && accuracy != null && accuracy! > 0;
+    final progressValue = (percent / 100).clamp(0.0, 1.0);
+    final showBar = progressValue > 0 || effCompleted;
+
     final progressColor =
         effCompleted ? AppColors.green600 : AppColors.orange;
+    final percentLabel = percent.clamp(0, 100);
+    final status = _statusLabel(effCompleted, effPartial, effBlocked);
     final canTap = isTestUser
         ? onStart != null && contentAvailable
         : onStart != null &&
@@ -79,231 +79,170 @@ class YogaPoseCard extends StatelessWidget {
             !effCompleted &&
             !effBlocked;
 
-    final borderColor = effCompleted
-        ? AppColors.green600.withValues(alpha: 0.75)
-        : effPartial
-            ? AppColors.orange.withValues(alpha: 0.65)
-            : effBlocked
-                ? AppColors.grey.withValues(alpha: 0.5)
-                : (isDark
-                    ? Colors.white.withValues(alpha: 0.12)
-                    : AppColors.grey300);
+    final cardBg = isDark ? const Color(0xFF1A2228) : Colors.white;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : AppColors.grey200;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: AppColors.black.withValues(alpha: 0.05),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-      ),
-      child: Material(
+    return Material(
       color: cardBg,
-      elevation: 0,
+      elevation: isDark ? 0 : 0.5,
+      shadowColor: Colors.black.withValues(alpha: 0.06),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: borderColor,
-          width: effCompleted ? 1.5 : (isDark ? 1 : 1.2),
-        ),
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: borderColor),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: canTap ? onStart : null,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              flex: YogaPoseGridLayout.imageFlex,
-              child: Stack(
-                fit: StackFit.expand,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _PoseImage(imageUrl: imageUrl, accent: accent),
-                  if (effCompleted)
-                    const Positioned(
-                      top: 8,
-                      left: 8,
-                      child: _CircleBadge(
-                        color: AppColors.green600,
-                        child: Icon(Icons.check, color: Colors.white, size: 14),
-                      ),
+                  _PoseThumb(
+                    imageUrl: imageUrl,
+                    accent: accent,
+                    isDark: isDark,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          yogaName,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.poppins(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            height: 1.2,
+                            color: HomeScreenTheme.bodyText(context),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          status,
+                          style: GoogleFonts.poppins(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w500,
+                            color: HomeScreenTheme.mutedText(context),
+                          ),
+                        ),
+                      ],
                     ),
-                  if (!contentAvailable)
-                    Positioned.fill(
-                      child: ColoredBox(
-                        color: Colors.black.withValues(alpha: 0.45),
-                        child: const Icon(Icons.lock_rounded, color: Colors.white70),
-                      ),
-                    ),
+                  ),
                 ],
               ),
-            ),
-            Expanded(
-              flex: YogaPoseGridLayout.footerFlex,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 5, 8, 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+              if (showBar) ...[
+                const SizedBox(height: 8),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Text(
-                      yogaName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.poppins(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: HomeScreenTheme.bodyText(context),
-                        height: 1.1,
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: effCompleted ? 1.0 : progressValue,
+                          minHeight: 5,
+                          backgroundColor: isDark
+                              ? Colors.white.withValues(alpha: 0.08)
+                              : AppColors.grey200,
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(progressColor),
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.timer_outlined,
-                          size: 11,
-                          color: HomeScreenTheme.mutedText(context),
-                        ),
-                        const SizedBox(width: 3),
-                        Expanded(
-                          child: Text(
-                            metaText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.poppins(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w500,
-                              color: HomeScreenTheme.mutedText(context),
-                              height: 1.1,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        if (showProgressUi || showTestAccuracy) ...[
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (showProgressUi)
-                                Text(
-                                  '$percent%',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: progressColor,
-                                    height: 1,
-                                  ),
-                                ),
-                              if (accuracy != null && accuracy! > 0)
-                                Text(
-                                  '${accuracy!.round()}% acc',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 8,
-                                    fontWeight: FontWeight.w500,
-                                    color: HomeScreenTheme.mutedText(context),
-                                    height: 1.1,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ],
-                        const Spacer(),
-                        _ActionButton(
-                          isCompleted: effCompleted,
-                          isAvailable: contentAvailable,
-                          canStart: canTap,
-                          accent: accent,
-                          label: effLabel,
-                          isBlocked: effBlocked,
-                        ),
-                      ],
+                    const SizedBox(width: 6),
+                    Text(
+                      '$percentLabel%',
+                      style: GoogleFonts.poppins(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: progressColor,
+                      ),
                     ),
                   ],
                 ),
-              ),
-            ),
-            if (showProgressUi)
-              ClipRRect(
-                borderRadius: const BorderRadius.only(
-                  bottomLeft: Radius.circular(14),
-                  bottomRight: Radius.circular(14),
+              ],
+              const Spacer(),
+              Align(
+                alignment: Alignment.bottomRight,
+                child: _CompactAction(
+                  isCompleted: effCompleted,
+                  isAvailable: contentAvailable,
+                  canStart: canTap,
+                  accent: accent,
+                  label: effLabel,
+                  isBlocked: effBlocked,
+                  onPressed: canTap ? onStart : null,
                 ),
-                child: LinearProgressIndicator(
-                  value: (percent / 100).clamp(0.0, 1.0),
-                  minHeight: 4,
-                  backgroundColor: progressColor.withValues(alpha: 0.12),
-                  valueColor: AlwaysStoppedAnimation<Color>(progressColor),
-                ),
               ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
     );
   }
 }
 
-class _PoseImage extends StatelessWidget {
-  const _PoseImage({required this.imageUrl, required this.accent});
+class _PoseThumb extends StatelessWidget {
+  const _PoseThumb({
+    required this.imageUrl,
+    required this.accent,
+    required this.isDark,
+  });
 
   final String? imageUrl;
   final Color accent;
+  final bool isDark;
 
   @override
   Widget build(BuildContext context) {
-    if (imageUrl == null || imageUrl!.isEmpty) {
-      return ColoredBox(
-        color: HomeScreenTheme.accentSurface(context),
-        child: Icon(Icons.self_improvement, color: accent, size: 32),
-      );
-    }
-    return Image.network(
-      imageUrl!,
-      fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => ColoredBox(
-        color: HomeScreenTheme.accentSurface(context),
-        child: Icon(Icons.self_improvement, color: accent, size: 32),
+    final bg = isDark
+        ? const Color(0xFF243442)
+        : const Color(0xFFE8EEF4);
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: SizedBox(
+        width: 48,
+        height: 48,
+        child: (imageUrl == null || imageUrl!.isEmpty)
+            ? ColoredBox(
+                color: bg,
+                child: const Icon(
+                  Icons.self_improvement,
+                  color: Color(0xFF1A2B4A),
+                  size: 26,
+                ),
+              )
+            : Image.network(
+                imageUrl!,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => ColoredBox(
+                  color: bg,
+                  child: Icon(Icons.self_improvement, color: accent, size: 26),
+                ),
+              ),
       ),
     );
   }
 }
 
-class _CircleBadge extends StatelessWidget {
-  const _CircleBadge({required this.color, required this.child});
-
-  final Color color;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 24,
-      height: 24,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-      child: Center(child: child),
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
+class _CompactAction extends StatelessWidget {
+  const _CompactAction({
     required this.isCompleted,
     required this.isAvailable,
     required this.canStart,
     required this.accent,
     required this.label,
-    this.isBlocked = false,
+    required this.isBlocked,
+    this.onPressed,
   });
 
   final bool isCompleted;
@@ -312,94 +251,96 @@ class _ActionButton extends StatelessWidget {
   final Color accent;
   final String label;
   final bool isBlocked;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
     final contentAvailable =
         ProductUiConfig.planGatedContentAvailable(isAvailable);
+
     if (isCompleted) {
-      return _pill(
-        bg: accent,
-        fg: Colors.white,
-        border: accent,
-        icon: Icons.check_rounded,
+      return _miniButton(
+        context,
         label: 'Done',
+        enabled: false,
         filled: true,
+        fg: Colors.white,
+        bg: AppColors.green600,
       );
     }
     if (!contentAvailable) {
-      return _pill(
-        bg: Colors.transparent,
-        fg: HomeScreenTheme.mutedText(context),
-        border: HomeScreenTheme.border(context),
-        icon: Icons.lock_outline,
-        label: 'Upgrade',
+      return _miniButton(
+        context,
+        label: 'Lock',
+        enabled: false,
         filled: false,
+        fg: HomeScreenTheme.mutedText(context),
+        bg: Colors.transparent,
       );
     }
     if (isBlocked) {
-      return _pill(
-        bg: AppColors.grey.withValues(alpha: 0.12),
-        fg: HomeScreenTheme.mutedText(context),
-        border: HomeScreenTheme.border(context),
-        icon: Icons.block,
-        label: label,
+      return _miniButton(
+        context,
+        label: 'Done',
+        enabled: false,
         filled: false,
+        fg: HomeScreenTheme.mutedText(context),
+        bg: Colors.transparent,
       );
     }
+
     final isContinue = label == 'Continue';
-    return _pill(
-      bg: isContinue ? accent.withValues(alpha: 0.12) : Colors.transparent,
-      fg: accent,
-      border: accent.withValues(alpha: 0.65),
-      icon: isContinue ? Icons.replay_rounded : Icons.play_arrow_rounded,
+    final isStart = label == 'Start';
+    final filled = isContinue || isStart;
+    return _miniButton(
+      context,
       label: label,
-      filled: false,
-      iconInCircle: !isContinue,
+      enabled: canStart,
+      filled: filled,
+      fg: filled ? Colors.white : accent,
+      bg: isContinue
+          ? AppColors.orange
+          : isStart
+              ? const Color(0xFF1A2B4A)
+              : Colors.transparent,
+      onPressed: onPressed,
     );
   }
 
-  Widget _pill({
-    required Color bg,
-    required Color fg,
-    required Color border,
-    required IconData icon,
+  Widget _miniButton(
+    BuildContext context, {
     required String label,
+    required bool enabled,
     required bool filled,
-    bool iconInCircle = false,
+    required Color fg,
+    required Color bg,
+    VoidCallback? onPressed,
   }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: filled ? bg : Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: border, width: 1.2),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (iconInCircle)
-            Container(
-              width: 18,
-              height: 18,
-              decoration: BoxDecoration(
-                color: fg.withValues(alpha: 0.15),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, size: 12, color: fg),
-            )
-          else
-            Icon(icon, size: 14, color: fg),
-          const SizedBox(width: 5),
-          Text(
+    return Material(
+      color: filled ? bg : Colors.transparent,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: enabled ? onPressed : null,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: filled
+                ? null
+                : Border.all(
+                    color: HomeScreenTheme.border(context),
+                  ),
+          ),
+          child: Text(
             label,
             style: GoogleFonts.poppins(
-              fontSize: 11,
+              fontSize: 10,
               fontWeight: FontWeight.w600,
-              color: fg,
+              color: enabled ? fg : fg.withValues(alpha: 0.5),
             ),
           ),
-        ],
+        ),
       ),
     );
   }

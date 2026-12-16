@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../app/core/config/globals.dart';
+import '../../app/core/services/permission_request_gate.dart';
 import 'repository/health_step_counter_repository.dart';
 import 'step_counter_engine.dart';
 
@@ -21,7 +22,7 @@ class StepCounterPermissions {
   /// Shows the system Health Connect / HealthKit dialog when needed.
   static Future<bool> requestActivityIfNeeded() async {
     if (await _repo.hasPermissions()) return true;
-    return _repo.requestPermissions();
+    return PermissionRequestGate.run(() => _repo.requestPermissions());
   }
 
   static Future<bool> isPermanentlyDenied() async {
@@ -60,7 +61,9 @@ class StepCounterPermissions {
 
   static Future<void> openBatteryOptimizationSettings() async {
     if (!Platform.isAndroid) return;
-    await Permission.ignoreBatteryOptimizations.request();
+    await PermissionRequestGate.run(
+      () => Permission.ignoreBatteryOptimizations.request(),
+    );
     await Globals.sharedPreferences
         .setBool(StepKeys.batteryOptPrompted, true);
   }
@@ -74,7 +77,9 @@ class StepCounterPermissions {
       return;
     }
 
-    await Permission.ignoreBatteryOptimizations.request();
+    await PermissionRequestGate.run(
+      () => Permission.ignoreBatteryOptimizations.request(),
+    );
     await prefs.setBool(StepKeys.batteryOptPrompted, true);
   }
 

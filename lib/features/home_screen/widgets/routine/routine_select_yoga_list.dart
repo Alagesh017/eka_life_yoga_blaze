@@ -85,6 +85,7 @@ class _YogaListState extends State<YogaList> {
       children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
+          primary: false,
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(
             children: List.generate(allEntries.length, (index) {

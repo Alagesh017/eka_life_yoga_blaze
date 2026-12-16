@@ -76,6 +76,8 @@ enum CameraPerformanceLevel {
     }
   }
 
+  bool get preferAccuratePoseModel => this == CameraPerformanceLevel.high;
+
   /// MediaPipe BlazePose model bundled in [assets/modal].
   String get blazePoseModelAsset {
     switch (this) {

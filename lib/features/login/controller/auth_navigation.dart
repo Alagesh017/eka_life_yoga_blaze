@@ -1,24 +1,18 @@
 import 'package:get/get.dart';
 
-import '../../../app/core/config/globals.dart';
-import '../../profile_completion/bindings/profile_completion_bindings.dart';
 import '../../profile_completion/navigation/profile_completion_navigation.dart';
+import '../../profile_completion/profile_completion_status.dart';
 import '../../yoga/home_screen.dart';
 
-/// Post-auth routing aligned with Educer (`first_time_user` → profile completion).
+/// Post-auth routing: profile wizard entry when incomplete and not skipped.
 class AuthNavigation {
   AuthNavigation._();
 
   static void afterSuccessfulAuth() {
-    final firstTime =
-        Globals.sharedPreferences.getBool('first_time_user') ?? false;
-    if (firstTime) {
-      ProfileCompletionBindings.registerServices();
-      ProfileCompletionBindings.registerControllers();
-      ProfileCompletionNavigation.startOrResume();
+    if (ProfileCompletionStatus.shouldShowIntroGate()) {
+      ProfileCompletionNavigation.openWizardEntry();
       return;
-    } else {
-      Get.offAll(() => const HomeScreen());
     }
+    Get.offAll(() => const HomeScreen());
   }
 }

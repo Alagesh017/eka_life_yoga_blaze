@@ -25,4 +25,6 @@ class CameraPerformanceSettings {
   static Duration get overlayMinInterval => load().overlayMinInterval;
 
   static String get blazePoseModelAsset => load().blazePoseModelAsset;
+
+  static bool get preferAccuratePoseModel => load().preferAccuratePoseModel;
 }

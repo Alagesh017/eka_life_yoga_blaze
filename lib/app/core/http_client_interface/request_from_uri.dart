@@ -1,5 +1,6 @@
 import 'package:get/get.dart';
 
+import '../auth/token_storage.dart';
 import '../config/env_config.dart';
 import 'api_client.dart';
 import 'models/request_object.dart';
@@ -7,7 +8,7 @@ import 'models/request_object.dart';
 /// Resolves the shared [APIClient] from GetX when registered.
 APIClient resolveApiClient() {
   if (Get.isRegistered<APIClient>()) return Get.find<APIClient>();
-  return APIClient();
+  return APIClient(tokenStorage: TokenStorage());
 }
 
 /// Maps an app or external [Uri] to [RequestObject] for [APIClient.get].

@@ -8,10 +8,14 @@ class GlassBottomNavItem {
   final IconData activeIcon;
   final String label;
 
+  /// Brand gradient icon (e.g. Ask AI tab) instead of single-color Material icon.
+  final bool gradientIcon;
+
   const GlassBottomNavItem({
     required this.icon,
     required this.activeIcon,
     required this.label,
+    this.gradientIcon = false,
   });
 }
 
@@ -149,12 +153,21 @@ class _NavPalette {
   });
 
   factory _NavPalette.forBrightness(bool isDark) {
+    if (isDark) {
+      return _NavPalette(
+        barBackground: const Color(0xFF0D0D0D),
+        border: AppColors.white.withValues(alpha: 0.08),
+        active: AppColors.tealCyan,
+        inactive: AppColors.white.withValues(alpha: 0.52),
+        shadow: AppColors.black.withValues(alpha: 0.45),
+      );
+    }
     return _NavPalette(
-      barBackground: const Color(0xFF0D0D0D),
-      border: AppColors.white.withValues(alpha: 0.08),
+      barBackground: const Color(0xFFF8FAFB),
+      border: AppColors.black.withValues(alpha: 0.1),
       active: AppColors.tealCyan,
-      inactive: AppColors.white.withValues(alpha: 0.52),
-      shadow: AppColors.black.withValues(alpha: 0.45),
+      inactive: AppColors.black.withValues(alpha: 0.42),
+      shadow: AppColors.black.withValues(alpha: 0.14),
     );
   }
 }
@@ -192,11 +205,16 @@ class _NavTile extends StatelessWidget {
                 scale: selected ? 1.06 : 1.0,
                 duration: GlassBottomNavBar._animDuration,
                 curve: Curves.easeOutCubic,
-                child: Icon(
-                  selected ? item.activeIcon : item.icon,
-                  size: 24,
-                  color: color,
-                ),
+                child: item.gradientIcon
+                    ? _GradientNavIcon(
+                        icon: selected ? item.activeIcon : item.icon,
+                        dimmed: !selected,
+                      )
+                    : Icon(
+                        selected ? item.activeIcon : item.icon,
+                        size: 24,
+                        color: color,
+                      ),
               ),
               const SizedBox(height: 4),
               Text(
@@ -206,13 +224,43 @@ class _NavTile extends StatelessWidget {
                 style: GoogleFonts.poppins(
                   fontSize: 10,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  color: color,
+                  color: item.gradientIcon ? colors.active : color,
                   height: 1.05,
                 ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _GradientNavIcon extends StatelessWidget {
+  const _GradientNavIcon({
+    required this.icon,
+    this.dimmed = false,
+  });
+
+  final IconData icon;
+  final bool dimmed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: dimmed ? 0.72 : 1,
+      child: ShaderMask(
+        blendMode: BlendMode.srcIn,
+        shaderCallback: (bounds) => const LinearGradient(
+          colors: [
+            AppColors.lavenderPurple,
+            AppColors.tealCyan,
+            AppColors.electricBlue,
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ).createShader(bounds),
+        child: Icon(icon, size: 24, color: AppColors.white),
       ),
     );
   }

@@ -7,6 +7,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../config/globals.dart';
 import '../http_client_interface/api_client.dart';
 import '../../../features/step_counter/step_counter_permissions.dart';
+import 'permission_request_gate.dart';
 import 'push_messaging_service.dart';
 
 /// Notification + physical-activity prompts for logged-in users.
@@ -70,7 +71,7 @@ class LoggedInAccessPermissions {
     final status = await Permission.notification.status;
     if (status.isGranted || status.isLimited) return;
     if (status.isPermanentlyDenied) return;
-    await Permission.notification.request();
+    await PermissionRequestGate.run(() => Permission.notification.request());
   }
 
   static Future<void> _requestPhysicalActivity() async {
@@ -84,8 +85,6 @@ class LoggedInAccessPermissions {
     if (!await StepCounterPermissions.isActivityGranted()) return;
     if (Platform.isAndroid) {
       await StepCounterPermissions.requestBackgroundRuntimeOnStepPage();
-    } else if (Platform.isIOS) {
-      await StepCounterPermissions.requestActivityIfNeeded();
     }
   }
 

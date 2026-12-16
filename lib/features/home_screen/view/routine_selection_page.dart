@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../app/core/config/env_config.dart';
 import '../../../app/core/config/globals.dart';
 import '../../../widgets/eka_widgets.dart';
-import '../../yoga/bindings/yoga_bindings.dart';
 import '../widgets/routine/routine_select_modal.dart';
 import 'helpers/home_screen_theme.dart';
 import 'helpers/home_screen_utils.dart';
@@ -21,7 +20,6 @@ class RoutineSelectionPage extends StatefulWidget {
     BuildContext context, {
     bool allowWhenSelected = true,
   }) {
-    YogaBindings.registerServices();
     return Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => RoutineSelectionPage(

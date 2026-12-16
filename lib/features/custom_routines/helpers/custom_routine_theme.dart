@@ -38,8 +38,12 @@ class CustomRoutineTheme {
   static Color detailPrimary(BuildContext context) =>
       HomeScreenTheme.detailPrimary(context);
 
-  static Color primaryTeal(BuildContext context) =>
+  /// Brand accent for icons, sliders, chips — not body/label copy.
+  static Color accent(BuildContext context) =>
       isDark(context) ? AppColors.lavenderPurple : AppColors.deepIndigo;
+
+  @Deprecated('Use accent() for icons; headingText/mutedText for labels')
+  static Color primaryTeal(BuildContext context) => accent(context);
 
   static Color border(BuildContext context) =>
       HomeScreenTheme.border(context);

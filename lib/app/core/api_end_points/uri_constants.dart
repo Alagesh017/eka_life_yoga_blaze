@@ -55,6 +55,9 @@ class URIConstants {
   static const String homeStepsWeek = '/home/steps-week';
   static const String homeStepsLeaderboard = '/home/steps-leaderboard';
   static const String homeAverageDailyCalories = '/home/average-daily-calories';
+  static const String aiRoutineSuggestions = '/home/ai-routine-suggestions';
+  static const String aiRoutineSuggestionsApply =
+      '/home/ai-routine-suggestions/apply';
   static const String fetchCustomRoutine = '/routine/user';
   static const String deleteRoutine = '/yoga-routines';
   static String extendRoutineEndDate(int routineId) =>

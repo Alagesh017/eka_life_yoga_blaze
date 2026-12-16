@@ -173,10 +173,10 @@ class _CustomAppBarState extends State<CustomAppBar> with SingleTickerProviderSt
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.poppins(
-                      fontSize: 17,
+                      fontSize: 20,
                       fontWeight: FontWeight.w700,
-                      letterSpacing: -0.25,
-                      height: 1.15,
+                      letterSpacing: -0.3,
+                      height: 1.12,
                       color: onBar,
                     ),
                   ),

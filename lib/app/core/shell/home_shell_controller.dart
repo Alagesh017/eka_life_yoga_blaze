@@ -6,22 +6,24 @@ import 'package:get/get.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../widgets/common_widgets/exit_confirmation_dialog.dart';
-import '../../../features/yoga/bindings/yoga_bindings.dart';
-
 import '../config/globals.dart';
 import '../http_client_interface/api_client.dart';
 import '../org/org_membership_prefs.dart';
 import '../org/org_membership_service.dart';
+import '../auth/session_auth_gate.dart';
+import '../auth/token_refresh_starter.dart';
 import '../services/logged_in_access_permissions.dart';
-import '../../../features/custom_routines/view/my_routines_page.dart';
+import '../../../features/ask_ai/controller/ask_ai_controller.dart';
+import '../../../features/ask_ai/view/ask_ai_tab_page.dart';
 import '../../../features/step_counter/step_counter_home_bootstrap.dart';
 import '../../../features/home_screen/view/home_page.dart';
 import '../../../features/home_screen/view/yoga_menu_tab_page.dart';
-import '../../../features/home_screen/view/meditation_home_page_stub.dart';
+import '../../../features/meditation/controller/meditation_home_controller.dart';
+import '../../../features/meditation/view/meditation_home_page.dart';
 import '../../../features/step_counter/step_counter_page.dart';
 import '../../../features/home_screen/controller/home_controller.dart';
 import '../../../features/home_screen/service/meditation_service.dart';
-import '../../../features/user_profile/bindings/user_profile_bindings.dart';
+import '../../../features/user_profile/controllers/user_profile_page_controller.dart';
 import '../../../features/user_profile/controllers/user_profile_controller.dart';
 import '../../../features/workout_time/view/workout_time_page.dart';
 
@@ -31,7 +33,10 @@ class HomeShellController extends GetxController {
   static const int yogaTabIndex = 1;
   static const int meditationTabIndex = 2;
   static const int stepsTabIndex = 3;
-  static const int routineTabIndex = 4;
+  static const int askAiTabIndex = 4;
+
+  @Deprecated('Use askAiTabIndex')
+  static const int routineTabIndex = askAiTabIndex;
   static const int tabCount = 5;
 
   final GlobalKey<ScaffoldState> shellScaffoldKey = GlobalKey<ScaffoldState>();
@@ -40,9 +45,9 @@ class HomeShellController extends GetxController {
   final List<Widget> pages = [
     HomePage(),
     const YogaMenuTabPage(),
-    const MeditationHomePageStub(),
+    const MeditationHomePage(),
     StepCounterPage(),
-    MyRoutinesPage(),
+    const AskAiTabPage(),
   ];
 
   final RxInt currentIndex = 0.obs;
@@ -51,13 +56,6 @@ class HomeShellController extends GetxController {
   bool workoutPopupChecked = false;
   bool _shellSetupDone = false;
   DateTime? _lastOrgStaffContextSync;
-
-  @override
-  void onInit() {
-    super.onInit();
-    YogaBindings.registerServices();
-    YogaBindings.registerControllers();
-  }
 
   /// Closes dialogs / bottom sheets opened from a tab so the shell stays tappable.
   static void dismissTabOverlays(BuildContext? context) {
@@ -73,10 +71,14 @@ class HomeShellController extends GetxController {
     _shellSetupDone = true;
 
     resetForSessionChange();
+    unawaited(
+      SessionAuthGate.ensureFreshAccessToken().then((_) {
+        TokenRefreshStarter.startTokenRefreshService();
+      }),
+    );
     syncFromRoute(context);
     syncOrgMembershipIfNeeded();
     checkWorkoutTimePopup();
-    unawaited(StepCounterHomeBootstrap.startWhenHomeVisible());
     unawaited(
       LoggedInAccessPermissions.requestWhenHomeVisible().then(
         (_) => StepCounterHomeBootstrap.startWhenHomeVisible(),
@@ -86,7 +88,7 @@ class HomeShellController extends GetxController {
   }
 
   static Future<void> _bootstrapUserProfile() async {
-    UserProfileBindings.ensureRegistered();
+    ensureUserProfilePageControllers();
     if (!Get.isRegistered<UserProfileController>()) return;
     await Get.find<UserProfileController>().fetchUser();
   }
@@ -104,6 +106,11 @@ class HomeShellController extends GetxController {
       unawaited(refreshHomeDashboard());
     } else if (i == yogaTabIndex && Get.isRegistered<HomeController>()) {
       Get.find<HomeController>().resetToCurrentDay();
+    } else if (i == meditationTabIndex &&
+        Get.isRegistered<MeditationHomeController>()) {
+      unawaited(Get.find<MeditationHomeController>().loadWeeklyReport());
+    } else if (i == askAiTabIndex && Get.isRegistered<AskAiController>()) {
+      unawaited(Get.find<AskAiController>().loadSuggestions());
     }
   }
 

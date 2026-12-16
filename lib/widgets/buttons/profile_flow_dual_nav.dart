@@ -12,6 +12,9 @@ class ProfileFlowDualNav extends StatelessWidget {
     required this.onNext,
     this.onBack,
     this.showBack = true,
+    this.showSkip = false,
+    this.skipLabel = 'Skip now',
+    this.onSkip,
     this.nextEnabledAppearance,
     this.isLoading = false,
     this.height = 52,
@@ -22,6 +25,9 @@ class ProfileFlowDualNav extends StatelessWidget {
   final VoidCallback? onNext;
   final VoidCallback? onBack;
   final bool showBack;
+  final bool showSkip;
+  final String skipLabel;
+  final VoidCallback? onSkip;
   final bool? nextEnabledAppearance;
   final bool isLoading;
   final double height;
@@ -46,6 +52,18 @@ class ProfileFlowDualNav extends StatelessWidget {
                 foregroundColor: fg,
                 height: height,
                 onPressed: onBack,
+              ),
+            ),
+            const SizedBox(width: 12),
+          ] else if (showSkip) ...[
+            Expanded(
+              child: EkaFlowCtaButton(
+                label: skipLabel,
+                showArrow: false,
+                borderColor: backBorder,
+                foregroundColor: fg,
+                height: height,
+                onPressed: onSkip,
               ),
             ),
             const SizedBox(width: 12),

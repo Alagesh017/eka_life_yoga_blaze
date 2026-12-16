@@ -5,7 +5,6 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../yoga/bindings/yoga_bindings.dart';
 import '../../yoga/camera_view/services/yoga_camera_launcher.dart';
 import '../../yoga/yoga_calculation/calculation.dart';
 import '../../yoga/yoga_sequence/yoga_sequence_config.dart';
@@ -138,8 +137,6 @@ class _YogaBlazePracticeScreenState extends State<YogaBlazePracticeScreen> {
     Calculation.timer
       ..stop()
       ..reset();
-    YogaBindings.registerServices();
-    YogaBindings.registerControllers();
     YogaBlazeActivityLogger.clearSessionKey(widget.launchArgs);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_logActivityOnEnter());

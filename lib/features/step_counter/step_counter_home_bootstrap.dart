@@ -9,7 +9,7 @@ import 'step_counter_page.dart';
 class StepCounterHomeBootstrap {
   StepCounterHomeBootstrap._();
 
-  static bool _inFlight = false;
+  static Future<void>? _ongoingStart;
 
   static StepCounterPageController controller() {
     if (!Get.isRegistered<StepCounterPageController>()) {
@@ -36,21 +36,29 @@ class StepCounterHomeBootstrap {
     final userId = resolveLoggedInUserId();
     if (userId == null) return;
 
-    final ctrl = controller();
-    ctrl.wireHomeDashboardRefresh();
-
-    if (_inFlight) {
-      if (ctrl.permissionGranted.value) {
-        await ctrl.catchUp();
-      }
+    if (_ongoingStart != null) {
+      await _ongoingStart;
       return;
     }
 
-    _inFlight = true;
+    _ongoingStart = _startInternal();
     try {
-      await ctrl.ensureStarted(forceRefresh: true);
+      await _ongoingStart;
     } finally {
-      _inFlight = false;
+      _ongoingStart = null;
     }
+  }
+
+  static Future<void> _startInternal() async {
+    final ctrl = controller();
+    ctrl.wireHomeDashboardRefresh();
+    await ctrl.ensureStarted(forceRefresh: true);
+  }
+
+  /// Starts the step counter, reads today's count, pushes to the API, then returns.
+  static Future<void> ensureSyncedForLeaderboard() async {
+    await startWhenHomeVisible();
+    if (!Get.isRegistered<StepCounterPageController>()) return;
+    await Get.find<StepCounterPageController>().syncNow();
   }
 }

@@ -105,6 +105,19 @@ class CreateRoutinePage extends StatelessWidget {
     _refreshTick.value++;
   }
 
+  String? _normalizeDifficulty(dynamic raw) {
+    if (raw == null) return null;
+    final v = raw.toString().trim().toLowerCase();
+    if (v.isEmpty) return null;
+    for (final opt in _difficultyOptions) {
+      if (opt == v) return opt;
+    }
+    if (v.startsWith('beg')) return 'beginner';
+    if (v.startsWith('int') || v == 'medium') return 'intermediate';
+    if (v.startsWith('adv') || v == 'hard') return 'advanced';
+    return null;
+  }
+
   // ---------------- DATE HELPERS (derived from program days) ----------------
   DateTime get _today {
     final now = DateTime.now();
@@ -220,8 +233,9 @@ class CreateRoutinePage extends StatelessWidget {
         ..addAll(List<int>.from(routine["days_list"]));
     }
 
-    if (routine["difficulty_level"] != null) {
-      _selectedDifficulty = routine["difficulty_level"];
+    final diff = _normalizeDifficulty(routine['difficulty_level']);
+    if (diff != null) {
+      _selectedDifficulty = diff;
       _difficultyTouched = true;
     }
 
@@ -273,9 +287,9 @@ class CreateRoutinePage extends StatelessWidget {
 
   Future<void> _restoreDifficulty() async {
     final stored = Globals.sharedPreferences.getString(_routineDifficultyKey);
-    if (stored == null) return;
-    if (_difficultyOptions.contains(stored)) {
-      _selectedDifficulty = stored;
+    final normalized = _normalizeDifficulty(stored);
+    if (normalized != null) {
+      _selectedDifficulty = normalized;
       _triggerRebuild();
     }
   }
@@ -462,7 +476,7 @@ class CreateRoutinePage extends StatelessWidget {
   // PROGRAM DURATION SECTION (slider + preset chips + date preview)
   // ---------------------------------------------------------------
   Widget _buildProgramDurationSection(
-      BuildContext context, Color primaryColor) {
+      BuildContext context, Color accentColor, Color fieldTextColor) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -482,12 +496,12 @@ class CreateRoutinePage extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: primaryColor.withValues(alpha: 0.1),
+                  color: accentColor.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(
                   Icons.timelapse_rounded,
-                  color: primaryColor,
+                  color: accentColor,
                   size: 20,
                 ),
               ),
@@ -507,7 +521,7 @@ class CreateRoutinePage extends StatelessWidget {
                 style: GoogleFonts.poppins(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
-                  color: primaryColor,
+                  color: fieldTextColor,
                 ),
               ),
             ],
@@ -529,7 +543,7 @@ class CreateRoutinePage extends StatelessWidget {
             max: _maxProgramDays.toDouble(),
             divisions: _maxProgramDays - _minProgramDays,
             label: '$_programDays',
-            activeColor: primaryColor,
+            activeColor: accentColor,
             onChanged: (v) {
               _setProgramDays(v.round());
               _saveProgramDays(_programDays);
@@ -563,13 +577,11 @@ class CreateRoutinePage extends StatelessWidget {
                   style: GoogleFonts.poppins(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: selected
-                        ? primaryColor
-                        : CustomRoutineTheme.headingText(context),
+                    color: fieldTextColor,
                   ),
                 ),
                 selected: selected,
-                selectedColor: primaryColor.withValues(alpha: 0.2),
+                selectedColor: accentColor.withValues(alpha: 0.2),
                 onSelected: (_) {
                   _setProgramDays(preset);
                   _saveProgramDays(preset);
@@ -583,13 +595,13 @@ class CreateRoutinePage extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: primaryColor.withValues(alpha: 0.08),
+              color: accentColor.withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
               children: [
                 Icon(Icons.event_available_rounded,
-                    size: 18, color: primaryColor),
+                    size: 18, color: accentColor),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -613,9 +625,8 @@ class CreateRoutinePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     _ensureInitialized();
-    final primaryColor = AppButtonTheme.actionFill(
-      Theme.of(context).brightness,
-    );
+    final accentColor = CustomRoutineTheme.accent(context);
+    final fieldTextColor = CustomRoutineTheme.headingText(context);
 
     return Obx(() {
       _refreshTick.value;
@@ -694,6 +705,7 @@ class CreateRoutinePage extends StatelessWidget {
                         style: GoogleFonts.poppins(
                           fontSize: 15,
                           fontWeight: FontWeight.w500,
+                          color: fieldTextColor,
                         ),
                         decoration: InputDecoration(
                           labelText: 'Routine Name',
@@ -705,7 +717,7 @@ class CreateRoutinePage extends StatelessWidget {
                           ),
                           floatingLabelStyle: GoogleFonts.poppins(
                             fontSize: 16,
-                            color: primaryColor,
+                            color: fieldTextColor,
                             fontWeight: FontWeight.w600,
                           ),
                           hintStyle: GoogleFonts.poppins(
@@ -716,12 +728,12 @@ class CreateRoutinePage extends StatelessWidget {
                             margin: const EdgeInsets.all(12),
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: primaryColor.withValues(alpha: 0.1),
+                              color: accentColor.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Icon(
                               Icons.spa_outlined,
-                              color: primaryColor,
+                              color: accentColor,
                               size: 20,
                             ),
                           ),
@@ -748,7 +760,7 @@ class CreateRoutinePage extends StatelessWidget {
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
                             borderSide: BorderSide(
-                              color: primaryColor,
+                              color: accentColor,
                               width: 2,
                             ),
                           ),
@@ -771,8 +783,9 @@ class CreateRoutinePage extends StatelessWidget {
                       ),
                       const SizedBox(height: 20),
                       DescriptionField(
-                          controller: _descriptionController,
-                          primaryColor: primaryColor),
+                        controller: _descriptionController,
+                        accentColor: accentColor,
+                      ),
                       const SizedBox(height: 20),
 
                       // Category Section
@@ -791,6 +804,7 @@ class CreateRoutinePage extends StatelessWidget {
                       // DYNAMIC ROUTINE TYPE DROPDOWN
                       // -------------------------
                       Obx(() {
+                        _refreshTick.value;
                         final list = routine_type_controller.routineTypesList;
                         if (routine_type_controller.isFetching.value &&
                             list.isEmpty) {
@@ -807,7 +821,7 @@ class CreateRoutinePage extends StatelessWidget {
                               labelText: 'Routine Type',
                               hintText: 'Select',
                               prefixIcon: Icon(Icons.fitness_center,
-                                  color: primaryColor),
+                                  color: accentColor),
                               filled: true,
                               fillColor:
                                   CustomRoutineTheme.cardSurface(context),
@@ -824,11 +838,17 @@ class CreateRoutinePage extends StatelessWidget {
                           );
                         }
 
-                        return DropdownButtonFormField<RoutineTypeModel>(
-                          value: _selectedRoutineType == null
-                              ? null
-                              : list.firstWhereOrNull(
-                                  (t) => t.id == _selectedRoutineType!.id),
+                        final selectedTypeId = _selectedRoutineType?.id;
+                        final validTypeId = selectedTypeId != null &&
+                                list.any((t) => t.id == selectedTypeId)
+                            ? selectedTypeId
+                            : null;
+
+                        return DropdownButtonFormField<int>(
+                          value: validTypeId,
+                          dropdownColor:
+                              CustomRoutineTheme.cardSurface(context),
+                          menuMaxHeight: 320,
                           isExpanded: true,
                           autovalidateMode: (_routineTypeTouched || _submitted)
                               ? AutovalidateMode.always
@@ -852,7 +872,7 @@ class CreateRoutinePage extends StatelessWidget {
                             ),
                             floatingLabelStyle: GoogleFonts.poppins(
                               fontSize: 16,
-                              color: primaryColor,
+                              color: fieldTextColor,
                               fontWeight: FontWeight.w600,
                             ),
                             hintStyle: GoogleFonts.poppins(
@@ -863,12 +883,12 @@ class CreateRoutinePage extends StatelessWidget {
                               margin: const EdgeInsets.all(12),
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: primaryColor.withValues(alpha: 0.1),
+                                color: accentColor.withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Icon(
                                 Icons.fitness_center,
-                                color: primaryColor,
+                                color: accentColor,
                                 size: 20,
                               ),
                             ),
@@ -895,7 +915,7 @@ class CreateRoutinePage extends StatelessWidget {
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(14),
                               borderSide: BorderSide(
-                                color: primaryColor,
+                                color: accentColor,
                                 width: 2,
                               ),
                             ),
@@ -920,8 +940,8 @@ class CreateRoutinePage extends StatelessWidget {
                             size: 24,
                           ),
                           items: list.map((type) {
-                            return DropdownMenuItem<RoutineTypeModel>(
-                              value: type,
+                            return DropdownMenuItem<int>(
+                              value: type.id,
                               child: Text(
                                 type.routineType,
                                 style: GoogleFonts.poppins(
@@ -931,12 +951,18 @@ class CreateRoutinePage extends StatelessWidget {
                               ),
                             );
                           }).toList(),
-                          onChanged: (val) async {
-                            _routineTypeTouched = true;
-                            _selectedRoutineType = val;
-                            _triggerRebuild();
-                            await _saveRoutineType(val);
-                          },
+                          onChanged: list.isEmpty
+                              ? null
+                              : (id) async {
+                                  _routineTypeTouched = true;
+                                  _selectedRoutineType = id == null
+                                      ? null
+                                      : list.firstWhereOrNull(
+                                          (t) => t.id == id,
+                                        );
+                                  _triggerRebuild();
+                                  await _saveRoutineType(_selectedRoutineType);
+                                },
                           validator: (val) {
                             if (!(_routineTypeTouched || _submitted)) {
                               return null;
@@ -953,8 +979,19 @@ class CreateRoutinePage extends StatelessWidget {
                       // -------------------------
                       // DIFFICULTY DROPDOWN (static values)
                       // -------------------------
-                      DropdownButtonFormField<String>(
-                        value: _selectedDifficulty,
+                      Obx(() {
+                        _refreshTick.value;
+                        final diffValue =
+                            _selectedDifficulty != null &&
+                                    _difficultyOptions
+                                        .contains(_selectedDifficulty)
+                                ? _selectedDifficulty
+                                : null;
+                        return DropdownButtonFormField<String>(
+                        value: diffValue,
+                        dropdownColor:
+                            CustomRoutineTheme.cardSurface(context),
+                        menuMaxHeight: 280,
                         isExpanded: true,
                         autovalidateMode: (_difficultyTouched || _submitted)
                             ? AutovalidateMode.always
@@ -978,7 +1015,7 @@ class CreateRoutinePage extends StatelessWidget {
                           ),
                           floatingLabelStyle: GoogleFonts.poppins(
                             fontSize: 16,
-                            color: primaryColor,
+                            color: fieldTextColor,
                             fontWeight: FontWeight.w600,
                           ),
                           hintStyle: GoogleFonts.poppins(
@@ -989,12 +1026,12 @@ class CreateRoutinePage extends StatelessWidget {
                             margin: const EdgeInsets.all(12),
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: primaryColor.withValues(alpha: 0.1),
+                              color: accentColor.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Icon(
                               Icons.bar_chart_rounded,
-                              color: primaryColor,
+                              color: accentColor,
                               size: 20,
                             ),
                           ),
@@ -1021,7 +1058,7 @@ class CreateRoutinePage extends StatelessWidget {
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
                             borderSide: BorderSide(
-                              color: primaryColor,
+                              color: accentColor,
                               width: 2,
                             ),
                           ),
@@ -1071,7 +1108,8 @@ class CreateRoutinePage extends StatelessWidget {
                               ? 'Please select difficulty'
                               : null;
                         },
-                      ),
+                      );
+                      }),
 
                       const SizedBox(height: 24),
 
@@ -1090,7 +1128,11 @@ class CreateRoutinePage extends StatelessWidget {
                       // -------------------------
                       // PROGRAM DURATION (days selector)
                       // -------------------------
-                      _buildProgramDurationSection(context, primaryColor),
+                      _buildProgramDurationSection(
+                        context,
+                        accentColor,
+                        fieldTextColor,
+                      ),
 
                       const SizedBox(height: 20),
                       DaysSelectionField(

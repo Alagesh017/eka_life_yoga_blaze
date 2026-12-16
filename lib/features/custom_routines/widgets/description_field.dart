@@ -10,16 +10,24 @@ InputDecoration _dec({
   required String label,
   required String hint,
   required IconData icon,
-  required Color color,
+  required Color iconColor,
 }) {
   return InputDecoration(
     labelText: label,
     hintText: hint,
     labelStyle: GoogleFonts.poppins(
-        fontSize: 16, color: color, fontWeight: FontWeight.w500),
+      fontSize: 14,
+      color: CustomRoutineTheme.mutedText(context),
+      fontWeight: FontWeight.w500,
+    ),
+    floatingLabelStyle: GoogleFonts.poppins(
+      fontSize: 16,
+      color: CustomRoutineTheme.headingText(context),
+      fontWeight: FontWeight.w600,
+    ),
     hintStyle: GoogleFonts.poppins(
         fontSize: 14, color: CustomRoutineTheme.subtleText(context)),
-    prefixIcon: Icon(icon, color: color),
+    prefixIcon: Icon(icon, color: iconColor),
     contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
     filled: true,
     fillColor: CustomRoutineTheme.cardSurface(context),
@@ -33,7 +41,7 @@ InputDecoration _dec({
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(color: color, width: 2),
+      borderSide: BorderSide(color: iconColor, width: 2),
     ),
     errorBorder: const OutlineInputBorder(
       borderSide: BorderSide(color: AppColors.red, width: 1),
@@ -48,11 +56,11 @@ class DescriptionField extends StatelessWidget {
   const DescriptionField({
     super.key,
     required this.controller,
-    required this.primaryColor,
+    required this.accentColor,
   });
 
   final TextEditingController controller;
-  final Color primaryColor;
+  final Color accentColor;
 
   @override
   Widget build(BuildContext context) {
@@ -61,12 +69,17 @@ class DescriptionField extends StatelessWidget {
       maxLines: 4,
       maxLength: 200,
       maxLengthEnforcement: MaxLengthEnforcement.enforced,
+      style: GoogleFonts.poppins(
+        fontSize: 15,
+        fontWeight: FontWeight.w500,
+        color: CustomRoutineTheme.headingText(context),
+      ),
       decoration: _dec(
         context: context,
         label: 'Description (optional)',
         hint: 'A quick routine to start the day fresh...',
         icon: Icons.description_outlined,
-        color: primaryColor,
+        iconColor: accentColor,
       ).copyWith(counterText: ''),
     );
   }

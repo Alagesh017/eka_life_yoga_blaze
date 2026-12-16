@@ -39,11 +39,15 @@ class YogaActivityPage extends StatelessWidget {
   final String? subjectDisplayName;
   final bool staffView;
 
+  /// When opened via [Navigator.push] (e.g. yoga today's session), show back and pop normally.
+  final bool allowNavigatorPop;
+
   const YogaActivityPage({
     super.key,
     this.subjectUserId,
     this.subjectDisplayName,
     this.staffView = false,
+    this.allowNavigatorPop = false,
   });
 
   String get _controllerTag => 'yoga_activity_${subjectUserId ?? 'self'}';
@@ -120,9 +124,11 @@ class YogaActivityPage extends StatelessWidget {
           viewCtrl.ensureBootstrap(context);
         });
 
+        final useNavigatorBack = staffView || allowNavigatorPop;
+
         return PopScope(
-        canPop: staffView,
-        onPopInvoked: staffView
+        canPop: useNavigatorBack,
+        onPopInvoked: useNavigatorBack
             ? null
             : (didPop) async {
                 if (didPop) return;
@@ -144,9 +150,11 @@ class YogaActivityPage extends StatelessWidget {
             title: staffView ? (subjectDisplayName ?? 'Member activity') : null,
             showHomeButton: false,
             showMenu: !staffView,
-            showBackButton: staffView,
+            showBackButton: useNavigatorBack,
+            showBrandTitle: !staffView,
             showCrown: !staffView,
-            onBackPressed: staffView ? () => Navigator.of(context).pop() : null,
+            onBackPressed:
+                useNavigatorBack ? () => Navigator.of(context).pop() : null,
             onMenuPressed: staffView
                 ? null
                 : () => AppDrawerOpener.open(context),

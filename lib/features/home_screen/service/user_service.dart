@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:get/get.dart';
 
 import '../../../app/core/api_end_points/uri_constants.dart';
+import '../../../app/core/auth/token_storage.dart';
 import '../../../app/core/http_client_interface/api_client.dart';
 import '../../../app/core/http_client_interface/models/request_object.dart';
 
@@ -15,7 +16,7 @@ class UserService extends GetxService {
 
   static APIClient resolveUserServiceApiClient() {
     if (Get.isRegistered<APIClient>()) return Get.find<APIClient>();
-    return APIClient();
+    return APIClient(tokenStorage: TokenStorage());
   }
 
   Future<bool> updateSelectedRoutine({

@@ -8,7 +8,6 @@ import '../../../app/core/api_end_points/uri_constants.dart';
 import '../../../app/core/config/globals.dart';
 import '../../yoga/activity_page/helpers/yoga_activity_refresh.dart';
 import '../../yoga/activity_page/helpers/yoga_activity_user_id.dart';
-import '../../yoga/bindings/yoga_bindings.dart';
 import '../../yoga/camera_view/controllers/camera_view_controller.dart';
 import '../../yoga/camera_view/services/yoga_camera_launcher.dart';
 import '../../yoga/yoga_calculation/calculation.dart';
@@ -34,8 +33,6 @@ class YogaBlazeActivityLogger {
     if (_loggedEnterKeys.contains(key)) return;
 
     if (!Get.isRegistered<CameraViewController>()) {
-      YogaBindings.registerServices();
-      YogaBindings.registerControllers();
     }
     if (!Get.isRegistered<CameraViewController>()) return;
 
@@ -94,8 +91,6 @@ class YogaBlazeActivityLogger {
     if (!force && _loggedSessionKeys.contains(key)) return;
 
     if (!Get.isRegistered<CameraViewController>()) {
-      YogaBindings.registerServices();
-      YogaBindings.registerControllers();
     }
     if (!Get.isRegistered<CameraViewController>()) return;
 

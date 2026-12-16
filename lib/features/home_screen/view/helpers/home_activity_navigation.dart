@@ -23,7 +23,7 @@ class HomeActivityNavigation {
   static void openActivity(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => const YogaActivityPage(),
+        builder: (_) => const YogaActivityPage(allowNavigatorPop: true),
       ),
     );
   }

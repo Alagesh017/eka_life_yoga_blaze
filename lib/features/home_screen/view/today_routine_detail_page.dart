@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:go_router/go_router.dart';
 import '../../subscription/subscription_navigation.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -12,12 +13,16 @@ import '../../../app/core/config/product_ui_config.dart';
 import '../../../app/core/auth/session_auth_gate.dart';
 import '../../../app/common/utils/timezone_utils.dart';
 import '../../../styles/themes/app_colors.dart';
+import 'helpers/home_activity_navigation.dart';
 import 'helpers/home_screen_theme.dart';
 import '../../../widgets/drawer/view/drawer_view.dart';
 import '../widgets/routine/routine_detail/routine_yoga_detail_app_bar.dart';
-import '../widgets/routine/routine_detail/today_progress_card.dart';
+import '../widgets/routine/routine_detail/today_routine_insights_section.dart';
 import '../widgets/routine/routine_detail/yoga_pose_card.dart';
+import '../widgets/routine/routine_detail/today_session_hero_card.dart';
+import '../widgets/routine/routine_detail/today_yoga_hub_search.dart';
 import '../widgets/routine/routine_detail/yoga_pose_grid_layout.dart';
+import '../widgets/routine/routine_detail/yoga_pose_grid_shimmer.dart';
 import 'yoga_detail_page.dart';
 import '../controller/home_controller.dart';
 import '../service/routine_service.dart';
@@ -27,9 +32,8 @@ import '../../../app/core/config/env_config.dart';
 import '../../subscription/controller/subscription_controller.dart';
 import '../../subscription/view/subscription_plan_screen.dart';
 import '../../../app/common/widgets_lib/shared_widgets/feature_safe_body.dart';
-import '../../../app/common/widgets_lib/shared_widgets/glass_bottom_nav_bar.dart';
 import '../../../app/core/shell/home_shell_controller.dart';
-import '../../../widgets/app_loader/app_loading_overlay.dart';
+import '../../../app/navigation/routes/routes.dart';
 import 'helpers/pose_start_flow_helper.dart';
 import 'helpers/routine_today_progress_helper.dart';
 
@@ -59,8 +63,35 @@ class TodayRoutineDetailPage extends StatefulWidget {
 class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
     with WidgetsBindingObserver, RouteAware {
   late final _TodayRoutineDetailController c;
+  final _hubSearchKey = GlobalKey<TodayYogaHubSearchStripState>();
   ModalRoute? _route;
   bool _hasLoadedOnEnter = false;
+  static const int _initialYogaPoseCount = 4;
+  bool _showAllYogas = false;
+
+  Future<void> _onSystemBack() async {
+    if (_hubSearchKey.currentState?.closeIfOpen() ?? false) {
+      return;
+    }
+    if (widget.embeddedInShell) {
+      if (Get.isRegistered<HomeShellController>()) {
+        Get.find<HomeShellController>().openTab(HomeShellController.homeTabIndex);
+      }
+      return;
+    }
+    if (!mounted) return;
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+      return;
+    }
+    final router = GoRouter.maybeOf(context);
+    if (router != null && router.canPop()) {
+      router.pop();
+      return;
+    }
+    context.go(Routes.yogaHome);
+  }
 
   @override
   void initState() {
@@ -260,24 +291,25 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
     });
   }
 
-  String get _startRoutineFabHeroTag =>
-      'today_routine_start_${widget.routineId}_${widget.dayKey}';
-
   @override
   Widget build(BuildContext context) {
     final isTestUser =
         Globals.sharedPreferences.getBool('is_test_user') ?? false;
     // Keep Scaffold outside Obx so FAB Hero is not duplicated during reactive rebuilds.
-    final shellFabInset = widget.embeddedInShell
-        ? GlassBottomNavBar.reservedHeight(context)
-        : 0.0;
-
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        _onSystemBack();
+      },
+      child: Scaffold(
       backgroundColor: HomeScreenTheme.routineDetailPageBackground(context),
       endDrawer: widget.embeddedInShell ? null : CustomDrawer(),
       appBar: RoutineYogaDetailAppBar(
         title: widget.routineName,
         showBackButton: !widget.embeddedInShell,
+        showHomeButton: !widget.embeddedInShell,
+        showTitleInBar: !widget.embeddedInShell,
         onMenuTap: widget.embeddedInShell
             ? () {
                 if (Get.isRegistered<HomeShellController>()) {
@@ -287,16 +319,11 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
             : null,
       ),
       body: Obx(() {
-        if (c.isLoading.value) {
-          return const AppFullScreenLoader(
-            message: 'Loading today\'s routine',
-            statusLines: [
-              'Fetching your plan for today…',
-              'Syncing yoga poses…',
-            ],
-          );
-        }
-        if (c.errorMessage.value != null) {
+        final showFatalError = c.errorMessage.value != null &&
+            c.todayYogas.isEmpty &&
+            !c.isLoading.value &&
+            !c.isRefreshingYogas.value;
+        if (showFatalError) {
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
@@ -331,58 +358,89 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
             ? _buildTabView(context, isTestUser)
             : _buildListView(context, isTestUser);
       }),
-      floatingActionButton: Padding(
-        padding: EdgeInsets.only(bottom: shellFabInset),
-        child: Obx(() {
-        if (c.isLoading.value || c.todayYogas.isEmpty) {
-          return const SizedBox.shrink();
-        }
-        return FloatingActionButton.extended(
-          heroTag: _startRoutineFabHeroTag,
-          onPressed: () {
-            final next = isTestUser
-                ? c.todayYogas.first
-                : c.firstIncompletePose();
-            if (next == null) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'All poses for today are already completed. Great job!',
-                  ),
-                ),
-              );
-              return;
-            }
-            _startYoga(context, next);
-          },
-          backgroundColor: AppColors.primaryColor,
-          foregroundColor: AppColors.white,
-          icon: const Icon(Icons.play_arrow_rounded, size: 22),
-          label: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Start Routine',
-                style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
-                ),
-              ),
-              const SizedBox(width: 10),
-              const Icon(Icons.arrow_forward_rounded, size: 20),
-            ],
+    ),
+    );
+  }
+
+  void _startSessionJourney(BuildContext context, bool isTestUser) {
+    final next = isTestUser
+        ? (c.todayYogas.isEmpty ? null : c.todayYogas.first)
+        : c.firstIncompletePose();
+    if (next == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'All poses for today are already completed. Great job!',
           ),
-        );
-      }),
+        ),
+      );
+      return;
+    }
+    _startYoga(context, next);
+  }
+
+  Widget _routineNameRow(BuildContext context) {
+    return TodayRoutineNameChangeRow(
+      routineName: widget.routineName,
+      onChange: () => openRoutineSelectionFromTodayPage(
+        context,
+        currentRoutineId: widget.routineId,
+        embeddedInShell: widget.embeddedInShell,
+        onSameRoutineRefresh: () => c.loadTodayYogas(forceRefresh: true),
       ),
     );
+  }
+
+  Widget _insightCardsRow(BuildContext context) {
+    return Obx(() {
+      c.completedCount.value;
+      final total = c.todayYogas.length;
+      return TodayInsightCardsRow(
+        completed: c.completedCount.value,
+        total: total,
+        onCreateCustomRoutine: () => openCreateCustomRoutine(context),
+      );
+    });
+  }
+
+  Widget _sessionHeroCard(BuildContext context, bool isTestUser) {
+    return Obx(() {
+      final yogas = c.todayYogas.toList();
+      if (yogas.isEmpty) return const SizedBox.shrink();
+      return TodaySessionHeroCard(
+        routineName: widget.routineName,
+        todayYogas: yogas,
+        onStartSession: () => _startSessionJourney(context, isTestUser),
+      );
+    });
+  }
+
+  Widget _trackActivityCard(BuildContext context) {
+    return TodayTrackActivityCard(
+      onTap: () => HomeActivityNavigation.openActivity(context),
+    );
+  }
+
+  Widget _hubSearchStrip(BuildContext context, bool isTestUser) {
+    return Obx(() {
+      final list = c.todayYogas.toList();
+      c.completedCount.value;
+      c.todayProgressRecords.length;
+      return TodayYogaHubSearchStrip(
+        key: _hubSearchKey,
+        yogas: list,
+        progressFor: c.poseProgressFor,
+        isTestUser: isTestUser,
+        onPoseAction: (yoga) => _startYoga(context, yoga),
+      );
+    });
   }
 
   double _listBottomGap(BuildContext context) {
     if (widget.embeddedInShell) {
       return FeatureShellScrollPadding.list(context).bottom;
     }
-    return 80;
+    return 24;
   }
 
   Widget _buildYogaPoseGridCard(
@@ -438,20 +496,95 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
     );
   }
 
+  int _maxAvailablePoses(int listLength, bool isPro, int freeLimit) {
+    return isPro ? listLength : listLength.clamp(0, freeLimit);
+  }
+
+  int _visiblePoseCount(int listLength, bool isPro, int freeLimit) {
+    final maxAvailable = _maxAvailablePoses(listLength, isPro, freeLimit);
+    if (_showAllYogas) return maxAvailable;
+    return maxAvailable.clamp(0, _initialYogaPoseCount);
+  }
+
+  Widget _buildYogaGridExpandControl(
+    BuildContext context, {
+    required int listLength,
+    required bool isPro,
+    required int freeLimit,
+  }) {
+    final maxAvailable = _maxAvailablePoses(listLength, isPro, freeLimit);
+    if (maxAvailable <= _initialYogaPoseCount) {
+      return const SizedBox.shrink();
+    }
+
+    final accent = HomeScreenTheme.detailPrimary(context);
+
+    if (!_showAllYogas) {
+      final hidden = maxAvailable - _initialYogaPoseCount;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+        child: Center(
+          child: TextButton.icon(
+            onPressed: () => setState(() => _showAllYogas = true),
+            icon: Icon(Icons.expand_more_rounded, color: accent),
+            label: Text(
+              'Show $hidden more',
+              style: GoogleFonts.poppins(
+                fontWeight: FontWeight.w600,
+                color: accent,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+      child: Center(
+        child: TextButton.icon(
+          onPressed: () => setState(() => _showAllYogas = false),
+          icon: Icon(
+            Icons.expand_less_rounded,
+            color: HomeScreenTheme.mutedText(context),
+          ),
+          label: Text(
+            'Show less',
+            style: GoogleFonts.poppins(
+              fontWeight: FontWeight.w600,
+              color: HomeScreenTheme.mutedText(context),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildTabView(BuildContext context, bool isTestUser) {
     final isPro = SubscriptionController.hasFeature('yoga');
     const freeLimit = 3;
 
     return Obx(
-      () => DefaultTabController(
-        length: c.categoryGroups.length,
+      () {
+        c.isLoading.value;
+        c.isRefreshingYogas.value;
+        c.yogaShimmerCount.value;
+        final showShimmer = _showYogaShimmer();
+        final tabCount =
+            showShimmer ? 1 : c.categoryGroups.length.clamp(1, 999);
+        return DefaultTabController(
+        length: tabCount,
         child: Column(
           children: [
-            TodayProgressCard(
-              completed: c.completedCount.value,
-              total: c.todayYogas.length,
-            ),
+            _hubSearchStrip(context, isTestUser),
+            _sessionHeroCard(context, isTestUser),
+            _routineNameRow(context),
+            _insightCardsRow(context),
+            _trackActivityCard(context),
             const TodayYogaPosesSectionHeader(),
+            if (showShimmer)
+              const SizedBox.shrink()
+            else
             TabBar(
               isScrollable: true,
               labelColor: HomeScreenTheme.tabSelected(context),
@@ -464,7 +597,24 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
               }).toList(),
             ),
             Expanded(
-              child: TabBarView(
+              child: showShimmer
+                  ? RefreshIndicator(
+                      onRefresh: () async {
+                        await c.loadTodayYogas(forceRefresh: true);
+                      },
+                      child: CustomScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        slivers: [
+                          YogaPoseGridShimmerSliver(
+                            itemCount: c.yogaShimmerCount.value,
+                          ),
+                          SliverToBoxAdapter(
+                            child: SizedBox(height: _listBottomGap(context)),
+                          ),
+                        ],
+                      ),
+                    )
+                  : TabBarView(
                 children: c.categoryGroups.values.map((yogaList) {
                   return RefreshIndicator(
                     onRefresh: () async {
@@ -493,10 +643,20 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
                                   keyPrefix: 'tab',
                                 );
                               },
-                              childCount: isPro
-                                  ? yogaList.length
-                                  : yogaList.length.clamp(0, freeLimit),
+                              childCount: _visiblePoseCount(
+                                yogaList.length,
+                                isPro,
+                                freeLimit,
+                              ),
                             ),
+                          ),
+                        ),
+                        SliverToBoxAdapter(
+                          child: _buildYogaGridExpandControl(
+                            context,
+                            listLength: yogaList.length,
+                            isPro: isPro,
+                            freeLimit: freeLimit,
                           ),
                         ),
                         if (!isPro && yogaList.length > freeLimit)
@@ -531,19 +691,28 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
             SizedBox(height: _listBottomGap(context)),
           ],
         ),
-      ),
+      );
+      },
     );
   }
+
+  bool _showYogaShimmer() =>
+      c.isRefreshingYogas.value ||
+      (c.isLoading.value && c.todayYogas.isEmpty);
 
   Widget _buildListView(BuildContext context, bool isTestUser) {
     return Obx(() {
       c.completedCount.value;
+      c.isLoading.value;
+      c.isRefreshingYogas.value;
+      c.yogaShimmerCount.value;
       final yogaCount = c.todayYogas.length;
       final isPro = SubscriptionController.hasFeature('yoga');
       const freeLimit = 3;
       final visibleCount =
-          isPro ? yogaCount : yogaCount.clamp(0, freeLimit);
+          _visiblePoseCount(yogaCount, isPro, freeLimit);
       final showProUpsell = !isPro && yogaCount > freeLimit;
+      final showShimmer = _showYogaShimmer();
 
       return RefreshIndicator(
         onRefresh: () async {
@@ -553,35 +722,50 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverToBoxAdapter(
-              child: TodayProgressCard(
-                completed: c.completedCount.value,
-                total: yogaCount,
-              ),
+              child: _hubSearchStrip(context, isTestUser),
             ),
+            SliverToBoxAdapter(
+              child: _sessionHeroCard(context, isTestUser),
+            ),
+            SliverToBoxAdapter(child: _routineNameRow(context)),
+            SliverToBoxAdapter(child: _insightCardsRow(context)),
+            SliverToBoxAdapter(child: _trackActivityCard(context)),
             const SliverToBoxAdapter(child: TodayYogaPosesSectionHeader()),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(
-                YogaPoseGridLayout.horizontalPadding,
-                YogaPoseGridLayout.gridTopGap,
-                YogaPoseGridLayout.horizontalPadding,
-                0,
-              ),
-              sliver: SliverGrid(
-                gridDelegate: YogaPoseGridLayout.gridDelegate(context),
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final yoga = c.todayYogas[index];
-                    return _buildYogaPoseGridCard(
-                      context,
-                      yoga,
-                      isTestUser,
-                      keyPrefix: 'list',
-                    );
-                  },
-                  childCount: visibleCount,
+            if (showShimmer)
+              YogaPoseGridShimmerSliver(itemCount: c.yogaShimmerCount.value)
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(
+                  YogaPoseGridLayout.horizontalPadding,
+                  YogaPoseGridLayout.gridTopGap,
+                  YogaPoseGridLayout.horizontalPadding,
+                  0,
+                ),
+                sliver: SliverGrid(
+                  gridDelegate: YogaPoseGridLayout.gridDelegate(context),
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final yoga = c.todayYogas[index];
+                      return _buildYogaPoseGridCard(
+                        context,
+                        yoga,
+                        isTestUser,
+                        keyPrefix: 'list',
+                      );
+                    },
+                    childCount: visibleCount,
+                  ),
                 ),
               ),
-            ),
+            if (!showShimmer)
+              SliverToBoxAdapter(
+                child: _buildYogaGridExpandControl(
+                  context,
+                  listLength: yogaCount,
+                  isPro: isPro,
+                  freeLimit: freeLimit,
+                ),
+              ),
             if (showProUpsell)
               SliverToBoxAdapter(
                 child: Padding(
@@ -627,6 +811,8 @@ class _TodayRoutineDetailController extends GetxController {
   final RxMap<String, List<Map<String, dynamic>>> categoryGroups =
       <String, List<Map<String, dynamic>>>{}.obs;
   final RxBool isLoading = true.obs;
+  final RxBool isRefreshingYogas = false.obs;
+  final RxInt yogaShimmerCount = 4.obs;
   final RxnString errorMessage = RxnString();
   final RxInt completedCount = 0.obs;
   final RxMap<int, bool> completionStatus = <int, bool>{}.obs;
@@ -683,13 +869,17 @@ class _TodayRoutineDetailController extends GetxController {
 
   Future<void> loadTodayYogas({bool forceRefresh = false}) async {
     final generation = ++_loadGeneration;
+    final hadYogas = todayYogas.isNotEmpty;
+    final previousCount = todayYogas.length;
     try {
       if (_isStaleLoad(generation)) return;
-      isLoading.value = true;
       errorMessage.value = null;
-      if (!forceRefresh && todayYogas.isNotEmpty) {
-        // Keep cached metadata visible while refreshing.
+      if (hadYogas) {
+        isRefreshingYogas.value = true;
+        yogaShimmerCount.value = previousCount.clamp(2, 12);
       } else {
+        isLoading.value = true;
+        yogaShimmerCount.value = 4;
         todayYogas.clear();
         categoryGroups.clear();
       }
@@ -768,6 +958,7 @@ class _TodayRoutineDetailController extends GetxController {
     } finally {
       if (!_isStaleLoad(generation)) {
         isLoading.value = false;
+        isRefreshingYogas.value = false;
       }
     }
   }

@@ -277,6 +277,7 @@ class DifficultyChips extends StatelessWidget {
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
+      primary: false,
       child: Row(
         children: choices.map((c) {
           final selected = c == value;

@@ -21,6 +21,11 @@ import 'routine_select_header.dart';
 import 'routine_select_grid_tab.dart';
 import 'routine_select_shared.dart';
 import 'routine_program_duration_dialog.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../../custom_routines/view/create_routine_page.dart';
+import '../../../custom_routines/service/routines_service.dart';
+import '../../../../app/common/utils/app_bottom_sheet.dart';
+import '../../../../app/core/http_client_interface/api_client.dart';
 
 class RoutineSelectModal extends StatelessWidget {
   final String routinesEndpoint;
@@ -328,7 +333,7 @@ class RoutineSelectModal extends StatelessWidget {
       ));
     }
     if (Get.isRegistered<YogaService>()) {
-      unawaited(Get.find<YogaService>().getYogaMain(protected: false));
+      unawaited(Get.find<YogaService>().getYogaMain(protected: true));
     }
   }
 
@@ -381,11 +386,254 @@ class RoutineSelectModal extends StatelessWidget {
           }).toList()
         : rawRoutines;
 
-    final routinesList =
-        filteredRaw.map((e) => YogaRoutine.fromJson(e)).toList();
+    final rawByRoutineId = <int, Map<String, dynamic>>{};
+    final routinesList = <YogaRoutine>[];
+    for (final e in filteredRaw) {
+      final routine = YogaRoutine.fromJson(e);
+      routinesList.add(routine);
+      rawByRoutineId[routine.id] = e;
+    }
     final posesList = rawPoses.map((e) => YogaPose.fromJson(e)).toList();
     final poseMap = {for (final p in posesList) p.id: p};
-    return _RoutineBundle(routines: routinesList, poseMap: poseMap);
+    return _RoutineBundle(
+      routines: routinesList,
+      poseMap: poseMap,
+      rawByRoutineId: rawByRoutineId,
+    );
+  }
+
+  bool _isCustomRoutine(YogaRoutine r) {
+    final activity = (r.activityType ?? '').toString().toLowerCase();
+    final type = r.routineType.toLowerCase();
+    return activity.contains('custom') || type.contains('custom');
+  }
+
+  Future<void> _openCreateCustomRoutine() async {
+    await Globals.sharedPreferences.setBool('isEdit', false);
+    await Globals.sharedPreferences.remove('data');
+    await Get.to(() => CreateRoutinePage());
+    await _reload();
+  }
+
+  Future<void> _editCustomRoutine(
+    BuildContext context,
+    YogaRoutine routine,
+    Map<int, Map<String, dynamic>> rawByRoutineId,
+  ) async {
+    final raw = rawByRoutineId[routine.id];
+    if (raw == null) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not load routine details for editing.'),
+          ),
+        );
+      }
+      return;
+    }
+    await Globals.sharedPreferences.setBool('isEdit', true);
+    await Globals.sharedPreferences.setString('data', json.encode(raw));
+    await Get.to(() => CreateRoutinePage());
+    await _reload();
+  }
+
+  Future<void> _confirmDeleteCustomRoutine(
+    BuildContext context,
+    YogaRoutine routine,
+  ) async {
+    final selectedRoutineId =
+        Globals.sharedPreferences.getInt('selected_routine') ??
+            Globals.sharedPreferences.getInt('selected_routine_id') ??
+            Globals.sharedPreferences.getInt('selectedRoutineId');
+    if (selectedRoutineId != null && selectedRoutineId == routine.id) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'This routine is active. Select another routine before deleting.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+    final confirmed = await showAppModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: AppColors.transparent,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return BottomSheetSafeBody(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Material(
+              color: cs.surface,
+              elevation: 2,
+              borderRadius: BorderRadius.circular(16),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.warning_amber_rounded,
+                        size: 38, color: AppColors.red),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Delete routine?',
+                      style: GoogleFonts.lato(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'This action cannot be undone.',
+                      style: GoogleFonts.lato(
+                        fontSize: 13.5,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.of(ctx).pop(false),
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.red600,
+                            ),
+                            onPressed: () => Navigator.of(ctx).pop(true),
+                            child: const Text('Delete'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    if (confirmed != true || !context.mounted) return;
+
+    try {
+      final service = RoutinesService(Get.find<APIClient>());
+      final ok = await service.deleteRoutine(routine.id);
+      if (!context.mounted) return;
+      if (ok) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Routine deleted successfully')),
+        );
+        await _reload();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to delete routine')),
+        );
+      }
+    } catch (e) {
+      debugPrint('Delete custom routine error: $e');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to delete routine')),
+        );
+      }
+    }
+  }
+
+  Widget _buildRoutineTabList({
+    required BuildContext context,
+    required _RoutineBundle bundle,
+    required List<YogaRoutine> routines,
+    required bool customTab,
+  }) {
+    final poseMap = bundle.poseMap;
+    final selectedId = Globals.sharedPreferences.getInt('selected_routine') ??
+        Globals.sharedPreferences.getInt('selectedRoutineId') ??
+        Globals.sharedPreferences.getInt('selected_routine_id');
+
+    Widget body;
+    if (routines.isEmpty) {
+      body = EmptyView(
+        message: customTab
+            ? 'No custom routines yet.\nUse "Create routine" above to add one.'
+            : 'No basic routines match the current filters.',
+        onClearSearch: customTab
+            ? null
+            : _query.value.isNotEmpty
+                ? () => _searchCtl.clear()
+                : null,
+      );
+    } else {
+      body = RoutineSelectGridTab(
+        key: ValueKey(
+          '${customTab ? 'custom' : 'basic'}_${_displayDays.join(',')}_'
+          '${_routineClearedDuringSession.value}_${_difficulty.value}_${_query.value}',
+        ),
+        routines: routines,
+        poseMap: poseMap,
+        onSelectPressed: (routine) => _saveAndClose(context, routine),
+        savingId: _savingId.value,
+        saving: _saving.value,
+        allowedDays: _displayDays.toList(),
+        selectedRoutineId: selectedId,
+        compactListLayout: false,
+        showCustomManageActions: customTab,
+        onEditRoutine: customTab
+            ? (r) => _editCustomRoutine(context, r, bundle.rawByRoutineId)
+            : null,
+        onDeleteRoutine: customTab
+            ? (r) => _confirmDeleteCustomRoutine(context, r)
+            : null,
+      );
+    }
+
+    Widget scrollable(Widget child) {
+      return RefreshIndicator(
+        onRefresh: _reload,
+        color: AppColors.primaryColor,
+        child: child,
+      );
+    }
+
+    if (!customTab) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+        child: scrollable(body),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _openCreateCustomRoutine,
+              icon: const Icon(Icons.add_rounded, size: 20),
+              label: Text(
+                'Create routine',
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          Expanded(child: scrollable(body)),
+        ],
+      ),
+    );
   }
 
   Future<void> _saveAndClose(BuildContext context, YogaRoutine routine) async {
@@ -643,57 +891,86 @@ class RoutineSelectModal extends StatelessWidget {
                                   );
                                 }
 
-                                final poseMap = bundle.poseMap;
-
-                                return Obx(() {
-                                  final routines = bundle.routines.where((r) {
-                                    final matchesQuery = _query.value.isEmpty ||
-                                        r.name
-                                            .toLowerCase()
-                                            .contains(_query.value);
-
-                                    final matchesDiff =
-                                        _difficulty.value == null ||
-                                            _matchesDifficulty(
-                                                r.difficulty, _difficulty.value!);
-
-                                    return matchesQuery && matchesDiff;
-                                  }).toList();
-
-                                  if (routines.isEmpty) {
-                                    return EmptyView(
-                                      message:
-                                          'No routines match the current filters.',
-                                      onClearSearch: _query.value.isNotEmpty
-                                          ? () => _searchCtl.clear()
-                                          : null,
-                                    );
-                                  }
-
-                                  return Padding(
-                                    padding:
-                                        const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                                    child: RefreshIndicator(
-                                      onRefresh: _reload,
-                                      color: AppColors.primaryColor,
-                                      child: Scrollbar(
-                                        thumbVisibility: true,
-                                        child: RoutineSelectGridTab(
-                                          key: ValueKey(
-                                              'grid_${_displayDays.join(',')}_${_routineClearedDuringSession.value}_${_difficulty.value}_${_query.value}'),
-                                          routines: routines,
-                                          poseMap: poseMap,
-                                          onSelectPressed: (routine) =>
-                                              _saveAndClose(context, routine),
-                                          savingId: _savingId.value,
-                                          saving: _saving.value,
-                                          allowedDays: _displayDays.toList(),
-                                          compactListLayout: false,
+                                return DefaultTabController(
+                                  length: 2,
+                                  child: Column(
+                                    children: [
+                                      TabBar(
+                                        labelStyle: GoogleFonts.poppins(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 14,
                                         ),
+                                        unselectedLabelStyle:
+                                            GoogleFonts.poppins(
+                                          fontWeight: FontWeight.w500,
+                                          fontSize: 14,
+                                        ),
+                                        indicatorColor: AppColors.primaryColor,
+                                        labelColor: AppColors.primaryColor,
+                                        unselectedLabelColor: cs.onSurface
+                                            .withValues(alpha: 0.55),
+                                        tabs: const [
+                                          Tab(text: 'Basic routines'),
+                                          Tab(text: 'My custom'),
+                                        ],
                                       ),
-                                    ),
-                                  );
-                                });
+                                      Expanded(
+                                        child: Obx(() {
+                                          final filtered =
+                                              bundle.routines.where((r) {
+                                            final matchesQuery =
+                                                _query.value.isEmpty ||
+                                                    r.name
+                                                        .toLowerCase()
+                                                        .contains(_query.value);
+                                            final matchesDiff =
+                                                _difficulty.value == null ||
+                                                    _matchesDifficulty(
+                                                        r.difficulty,
+                                                        _difficulty.value!);
+                                            return matchesQuery && matchesDiff;
+                                          }).toList();
+
+                                          final basic = filtered
+                                              .where((r) =>
+                                                  !_isCustomRoutine(r))
+                                              .toList();
+                                          final custom = filtered
+                                              .where(_isCustomRoutine)
+                                              .toList();
+
+                                          if (basic.isEmpty && custom.isEmpty) {
+                                            return EmptyView(
+                                              message:
+                                                  'No routines match the current filters.',
+                                              onClearSearch:
+                                                  _query.value.isNotEmpty
+                                                      ? () => _searchCtl.clear()
+                                                      : null,
+                                            );
+                                          }
+
+                                          return TabBarView(
+                                            children: [
+                                              _buildRoutineTabList(
+                                                context: context,
+                                                bundle: bundle,
+                                                routines: basic,
+                                                customTab: false,
+                                              ),
+                                              _buildRoutineTabList(
+                                                context: context,
+                                                bundle: bundle,
+                                                routines: custom,
+                                                customTab: true,
+                                              ),
+                                            ],
+                                          );
+                                        }),
+                                      ),
+                                    ],
+                                  ),
+                                );
                               },
                             ),
                           ),
@@ -780,6 +1057,7 @@ class SkeletonList extends StatelessWidget {
       highlightColor: cs.surfaceContainerHigh.withValues(alpha: 0.9),
       period: const Duration(milliseconds: 1400),
       child: GridView.builder(
+        primary: false,
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
         itemCount: 6,
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -967,9 +1245,11 @@ class EmptyView extends StatelessWidget {
 class _RoutineBundle {
   final List<YogaRoutine> routines;
   final Map<int, YogaPose> poseMap;
+  final Map<int, Map<String, dynamic>> rawByRoutineId;
 
   const _RoutineBundle({
     required this.routines,
     required this.poseMap,
+    this.rawByRoutineId = const {},
   });
 }

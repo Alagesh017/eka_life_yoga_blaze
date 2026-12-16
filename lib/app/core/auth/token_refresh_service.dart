@@ -105,6 +105,15 @@ class TokenRefreshService extends GetxService {
               'TokenRefreshService._performRefresh() -> Offline, will retry later');
           break;
         case TokenRefreshOutcome.authFailure:
+          final onboarding =
+              Globals.sharedPreferences.getBool('first_time_user') ?? false;
+          if (onboarding) {
+            debugPrint(
+              'TokenRefreshService._performRefresh() -> Refresh failed during '
+              'profile onboarding; keeping local session',
+            );
+            break;
+          }
           debugPrint(
               'TokenRefreshService._performRefresh() -> Refresh rejected, ending session');
           await SessionLogoutHelper.handleForcedSessionEnd();

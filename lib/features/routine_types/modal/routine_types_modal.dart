@@ -4,6 +4,16 @@ class RoutineTypeModel {
   final String description;
   final bool deleteStatus;
 
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RoutineTypeModel &&
+          runtimeType == other.runtimeType &&
+          id == other.id;
+
+  @override
+  int get hashCode => id.hashCode;
+
   RoutineTypeModel({
     required this.id,
     required this.routineType,

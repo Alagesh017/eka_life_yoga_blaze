@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/navigation/routes/routes.dart';
 import '../../performance/controller/performance_settings_controller.dart';
 import '../../performance/view/performance_settings_page.dart';
-import '../../user_profile/bindings/user_profile_bindings.dart';
+import '../../user_profile/controllers/user_profile_page_controller.dart';
 import '../../user_profile/view/user_profile_screen.dart';
 import '../view/app_settings_page.dart';
 
@@ -23,7 +23,7 @@ class AppSettingsNavigation {
         return;
       }
     }
-    UserProfileBindings.ensureRegistered();
+    ensureUserProfilePageControllers();
     Get.to(() => const UserProfileScreen());
   }
 

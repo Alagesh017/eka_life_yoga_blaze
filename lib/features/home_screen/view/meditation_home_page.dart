@@ -1,3 +1,1 @@
-import 'meditation_home_page_stub.dart';
-
-typedef MeditationHomePage = MeditationHomePageStub;
+export '../../meditation/view/meditation_home_page.dart';

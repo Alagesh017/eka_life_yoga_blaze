@@ -20,6 +20,7 @@ class ChooseRoutinePremiumCard extends StatefulWidget {
     required this.onOpenPreview,
     required this.onSelect,
     this.animationIndex = 0,
+    this.headerTrailing,
   });
 
   final YogaRoutine routine;
@@ -31,6 +32,7 @@ class ChooseRoutinePremiumCard extends StatefulWidget {
   final VoidCallback onOpenPreview;
   final VoidCallback onSelect;
   final int animationIndex;
+  final Widget? headerTrailing;
 
   @override
   State<ChooseRoutinePremiumCard> createState() =>
@@ -234,6 +236,13 @@ class _ChooseRoutinePremiumCardState extends State<ChooseRoutinePremiumCard>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              if (widget.headerTrailing != null)
+                                Row(
+                                  children: [
+                                    const Spacer(),
+                                    widget.headerTrailing!,
+                                  ],
+                                ),
                               Text(
                                 widget.routine.name,
                                 maxLines: 2,

@@ -345,6 +345,8 @@ class BMRController extends GetxController {
       return;
     }
 
+    syncInputsFromProgress();
+
     isLoading.value = true;
 
     // Use runWithSuppression helper to ensure suppression flag is
@@ -360,22 +362,33 @@ class BMRController extends GetxController {
       if (tokensMaybe != null) {
         final tokenStore = tokensMaybe; // capture non-nullable local reference
         await tokenStore.runWithSuppression(() async {
-          final email = Globals.sharedPreferences.getString('email');
-          final password = Globals.sharedPreferences.getString('password');
-          final username = Globals.sharedPreferences.getString('full_name');
+          final resolved = _resolveSubmitProfileFields();
+          if (!resolved.isValid) {
+            EkaToast.show(
+              context,
+              message: resolved.errorMessage ??
+                  "Missing user details. Please log in again.",
+              type: EkaToastType.error,
+              duration: const Duration(seconds: 3),
+            );
+            return;
+          }
+
+          final email = resolved.userId;
+          final password = resolved.password;
+          final username = resolved.username;
           final phoneNumber =
               Globals.sharedPreferences.getString('mobile_number');
           final referralCode =
               Globals.sharedPreferences.getString('referral_code');
-          final bmi = Globals.sharedPreferences.getDouble('bmi');
-          final selectedShape =
-              Globals.sharedPreferences.getString('selectedShape');
+          final bmi = resolved.bmi;
+          final selectedShape = resolved.bodyShape;
 
           // DEBUG: Log all input values
           debugPrint(
               '\n========== BMRController.submitBMRData DEBUG START ==========');
           debugPrint('SharedPrefs: email=$email');
-          debugPrint('SharedPrefs: password=$password');
+          debugPrint('SharedPrefs: password=[redacted]');
           debugPrint('SharedPrefs: username=$username');
           debugPrint('SharedPrefs: phone_number=$phoneNumber');
           debugPrint('SharedPrefs: referral_code=$referralCode');
@@ -393,20 +406,6 @@ class BMRController extends GetxController {
           final dayListStrings = _readDayListStrings();
           await _writeDayListMirrors(dayListStrings);
           final selectedRoutineId = _readSelectedRoutineId();
-
-          if (email == null ||
-              password == null ||
-              username == null ||
-              bmi == null ||
-              selectedShape == null) {
-            EkaToast.show(
-              context,
-              message: "Missing user details. Please log in again.",
-              type: EkaToastType.error,
-              duration: const Duration(seconds: 3),
-            );
-            return;
-          }
 
           final genderText = _gender == 1 ? "Male" : "Female";
           String? dobString;
@@ -509,22 +508,33 @@ class BMRController extends GetxController {
         // Fallback: no TokenStorage found — run without suppression
         debugPrint(
             'BMRController: TokenStorage not found, running without suppression');
-        final email = Globals.sharedPreferences.getString('email');
-        final password = Globals.sharedPreferences.getString('password');
-        final username = Globals.sharedPreferences.getString('full_name');
+        final resolved = _resolveSubmitProfileFields();
+        if (!resolved.isValid) {
+          EkaToast.show(
+            context,
+            message: resolved.errorMessage ??
+                "Missing user details. Please log in again.",
+            type: EkaToastType.error,
+            duration: const Duration(seconds: 3),
+          );
+          return;
+        }
+
+        final email = resolved.userId;
+        final password = resolved.password;
+        final username = resolved.username;
         final phoneNumber =
             Globals.sharedPreferences.getString('mobile_number');
         final referralCode =
             Globals.sharedPreferences.getString('referral_code');
-        final bmi = Globals.sharedPreferences.getDouble('bmi');
-        final selectedShape =
-            Globals.sharedPreferences.getString('selectedShape');
+        final bmi = resolved.bmi;
+        final selectedShape = resolved.bodyShape;
 
         // DEBUG: Log all input values (fallback path)
         debugPrint(
             '\n========== BMRController FALLBACK PATH DEBUG START ==========');
         debugPrint('SharedPrefs: email=$email');
-        debugPrint('SharedPrefs: password=$password');
+        debugPrint('SharedPrefs: password=[redacted]');
         debugPrint('SharedPrefs: username=$username');
         debugPrint('SharedPrefs: phone_number=$phoneNumber');
         debugPrint('SharedPrefs: referral_code=$referralCode');
@@ -539,20 +549,6 @@ class BMRController extends GetxController {
         final dayListStrings = _readDayListStrings();
         await _writeDayListMirrors(dayListStrings);
         final selectedRoutineId = _readSelectedRoutineId();
-
-        if (email == null ||
-            password == null ||
-            username == null ||
-            bmi == null ||
-            selectedShape == null) {
-          EkaToast.show(
-            context,
-            message: "Missing user details. Please log in again.",
-            type: EkaToastType.error,
-            duration: const Duration(seconds: 3),
-          );
-          return;
-        }
 
         final genderText = _gender == 1 ? "Male" : "Female";
         String? dobString;
@@ -671,6 +667,66 @@ class BMRController extends GetxController {
 
   }
 
+  _BmrSubmitProfileFields _resolveSubmitProfileFields() {
+    final prefs = Globals.sharedPreferences;
+    final userId = (prefs.getString('email') ??
+            prefs.getString('user_id') ??
+            prefs.getString('userId') ??
+            '')
+        .trim();
+
+    var username = (prefs.getString('full_name') ??
+            prefs.getString('username') ??
+            '')
+        .trim();
+    if (username.isEmpty && userId.isNotEmpty) {
+      username = userId.contains('@') ? userId.split('@').first : userId;
+    }
+    if (username.isEmpty) {
+      username = 'User';
+    }
+
+    final password = prefs.getString('password') ?? '';
+    final isLoggedIn = prefs.getBool('isLoggedIn') ?? false;
+    final googleId = prefs.getString('google_id');
+    final appleId = prefs.getString('apple_id');
+    final hasSocial = (googleId != null && googleId.isNotEmpty) ||
+        (appleId != null && appleId.isNotEmpty);
+
+    var bodyShape = (prefs.getString('selectedShape') ??
+            prefs.getString('body_shape') ??
+            '')
+        .trim();
+
+    double? bmi = prefs.getDouble('bmi') ?? prefs.getDouble('BMI');
+    if ((bmi == null || bmi <= 0) && _heightValue > 0 && _weightValue > 0) {
+      final hM = _heightValue / 100.0;
+      bmi = _weightValue / (hM * hM);
+    }
+
+    String? errorMessage;
+    if (userId.isEmpty) {
+      errorMessage = 'Could not find your account. Please log in again.';
+    } else if (bodyShape.isEmpty) {
+      errorMessage =
+          'Please complete body shape in the profile steps, then try again.';
+    } else if (bmi == null || bmi <= 0) {
+      errorMessage =
+          'Please complete height and weight in the profile steps, then try again.';
+    } else if (!isLoggedIn && password.isEmpty && !hasSocial) {
+      errorMessage = 'Session expired. Please log in again.';
+    }
+
+    return _BmrSubmitProfileFields(
+      userId: userId,
+      username: username,
+      password: password,
+      bmi: bmi ?? 0,
+      bodyShape: bodyShape,
+      errorMessage: errorMessage,
+    );
+  }
+
   Future<void> _persistProfileSnapshot(Map<String, dynamic> requestData) async {
     String pick(String key) => requestData[key]?.toString().trim() ?? '';
     double? asDouble(String key) {
@@ -710,4 +766,24 @@ class BMRController extends GetxController {
     final bmr = asDouble('BMR');
     if (bmr != null && bmr > 0) await prefs.setDouble('bmr', bmr);
   }
+}
+
+class _BmrSubmitProfileFields {
+  const _BmrSubmitProfileFields({
+    required this.userId,
+    required this.username,
+    required this.password,
+    required this.bmi,
+    required this.bodyShape,
+    this.errorMessage,
+  });
+
+  final String userId;
+  final String username;
+  final String password;
+  final double bmi;
+  final String bodyShape;
+  final String? errorMessage;
+
+  bool get isValid => errorMessage == null && userId.isNotEmpty;
 }

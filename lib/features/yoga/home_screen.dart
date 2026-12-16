@@ -7,9 +7,7 @@ import '../../features/home_screen/view/helpers/home_screen_theme.dart';
 import '../../widgets/drawer/controllers/drawer_controller.dart';
 import '../../widgets/drawer/view/drawer_view.dart';
 import '../../app/core/shell/home_shell_controller.dart';
-import 'bindings/yoga_bindings.dart';
-import '../home_screen/controller/home_controller.dart';
-
+import '../profile_completion/widgets/profile_completion_reminder_fab.dart';
 const _navItems = [
   GlassBottomNavItem(
     icon: Icons.home_outlined,
@@ -32,26 +30,18 @@ const _navItems = [
     label: 'Steps',
   ),
   GlassBottomNavItem(
-    icon: Icons.list_alt_outlined,
-    activeIcon: Icons.list_alt,
-    label: 'Routine',
+    icon: Icons.auto_awesome_outlined,
+    activeIcon: Icons.auto_awesome_rounded,
+    label: 'Ask AI',
+    gradientIcon: true,
   ),
 ];
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
-  static void _ensureDependencies() {
-    YogaBindings.registerServices();
-    YogaBindings.registerControllers();
-    if (Get.isRegistered<HomeController>()) {
-      Get.find<HomeController>();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    _ensureDependencies();
 
     final c = Get.isRegistered<HomeShellController>()
         ? Get.find<HomeShellController>()
@@ -115,6 +105,19 @@ class HomeScreen extends StatelessWidget {
                           onTap: c.onNavTap,
                         ),
                       ),
+              ),
+              Obx(
+                () {
+                  if (c.isEndDrawerOpen.value ||
+                      c.currentIndex.value != HomeShellController.homeTabIndex) {
+                    return const SizedBox.shrink();
+                  }
+                  return Positioned(
+                    right: 16,
+                    bottom: 88,
+                    child: ProfileCompletionReminderFab(),
+                  );
+                },
               ),
             ],
           ),

@@ -9,8 +9,10 @@ import '../../../core/theme/app_colors.dart';
 import '../../../widgets/custom_appbar.dart';
 import '../../../widgets/feedback/eka_toast.dart';
 import '../../home_screen/view/helpers/home_screen_theme.dart';
-import '../bindings/user_profile_bindings.dart';
+import '../../profile_completion/navigation/profile_completion_navigation.dart';
+import '../../profile_completion/profile_completion_status.dart';
 import '../controllers/user_profile_controller.dart';
+import '../controllers/user_profile_page_controller.dart';
 import '../widgets/profile_avatar.dart';
 import '../widgets/profile_body.dart';
 
@@ -29,7 +31,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   @override
   void initState() {
     super.initState();
-    UserProfileBindings.ensureRegistered();
+    ensureUserProfilePageControllers();
     _profile = Get.find<UserProfileController>();
     _page = Get.find<UserProfilePageController>();
     _form = Get.find<ProfileBodyController>();
@@ -97,6 +99,38 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: HomeScreenTheme.pageBackground(context),
+      bottomNavigationBar: Obx(() {
+        if (_page.isEditing.value) return const SizedBox.shrink();
+        if (!ProfileCompletionStatus.isProfileIncomplete()) {
+          return const SizedBox.shrink();
+        }
+        return SafeArea(
+          minimum: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+          child: SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: FilledButton(
+              onPressed: () {
+                ProfileCompletionNavigation.beginWizardFromStart();
+              },
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primaryColor,
+                foregroundColor: AppColors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              child: Text(
+                'Complete profile',
+                style: GoogleFonts.poppins(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        );
+      }),
       appBar: CustomAppBar(
         title: 'My Profile',
         showMenu: false,

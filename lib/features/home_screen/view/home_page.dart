@@ -26,7 +26,6 @@ import 'helpers/home_screen_utils.dart';
 import '../../../app/core/org/org_membership_prefs.dart';
 import '../../../app/core/shell/home_shell_controller.dart';
 import '../../../widgets/drawer/controllers/drawer_controller.dart';
-import '../../yoga/bindings/yoga_bindings.dart';
 
 final String routinesEndpoint = '${EnvConfig.baseUrl}/yoga-routines/basic';
 final String yogaDetailsEndpoint = '${EnvConfig.baseUrl}/yoga_main';
@@ -670,10 +669,6 @@ class HomePage extends StatelessWidget with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    if (!Get.isRegistered<HomeController>()) {
-      YogaBindings.registerServices();
-      YogaBindings.registerControllers();
-    }
     _ensureInitialized(context);
     _maybeRefreshOnDependencies();
     final controller = Get.find<HomeController>();

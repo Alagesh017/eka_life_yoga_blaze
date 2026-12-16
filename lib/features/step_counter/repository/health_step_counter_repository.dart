@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'package:health/health.dart';
 import 'package:permission_handler/permission_handler.dart';
+
+import '../../../app/core/services/permission_request_gate.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/step_distance_estimator.dart';
@@ -114,13 +116,17 @@ class HealthStepCounterRepository implements StepCounterRepository {
   Future<bool> requestPermissions() async {
     await _ensureConfigured();
     if (Platform.isIOS) {
-      final motion = await Permission.sensors.request();
+      final motion = await PermissionRequestGate.run(
+        () => Permission.sensors.request(),
+      );
       if (!motion.isGranted && !motion.isLimited) return false;
     }
     if (Platform.isAndroid) {
       final activity = await Permission.activityRecognition.status;
       if (!activity.isGranted && !activity.isLimited) {
-        final r = await Permission.activityRecognition.request();
+        final r = await PermissionRequestGate.run(
+          () => Permission.activityRecognition.request(),
+        );
         if (!r.isGranted && !r.isLimited) return false;
       }
       if (!await _health.isHealthConnectAvailable()) {

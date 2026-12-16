@@ -259,8 +259,7 @@ class StepCounterPageController extends GetxController {
       permissionGranted.value =
           await StepCounterPermissions.requestActivityIfNeeded();
     } else {
-      permissionGranted.value =
-          await StepCounterPermissions.requestActivityIfNeeded();
+      permissionGranted.value = false;
     }
     if (!permissionGranted.value) {
       sensorReceiving.value = false;
@@ -1003,7 +1002,9 @@ class _StepCounterPageState extends State<StepCounterPage>
         backgroundColor: pal.bg,
         appBar: const CustomAppBar(
           imagePath: 'assets/app_logo.png',
+          showBrandTitle: true,
           showMenu: true,
+          showBackButton: false,
           showHomeButton: false,
         ),
         body: Obx(() {

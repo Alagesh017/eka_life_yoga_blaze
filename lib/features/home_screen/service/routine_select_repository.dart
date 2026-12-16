@@ -184,7 +184,7 @@ class RoutineSelectRepository {
       ));
     }
     if (Get.isRegistered<YogaService>()) {
-      unawaited(Get.find<YogaService>().getYogaMain(protected: false));
+      unawaited(Get.find<YogaService>().getYogaMain(protected: true));
     }
   }
 

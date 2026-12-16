@@ -258,6 +258,9 @@ class RoutineSelectGridTab extends StatelessWidget {
   final List<int> allowedDays;
   final int? selectedRoutineId;
   final bool compactListLayout;
+  final bool showCustomManageActions;
+  final void Function(YogaRoutine)? onEditRoutine;
+  final void Function(YogaRoutine)? onDeleteRoutine;
 
   const RoutineSelectGridTab({
     super.key,
@@ -269,7 +272,46 @@ class RoutineSelectGridTab extends StatelessWidget {
     required this.allowedDays,
     this.selectedRoutineId,
     this.compactListLayout = false,
+    this.showCustomManageActions = false,
+    this.onEditRoutine,
+    this.onDeleteRoutine,
   });
+
+  Widget _customManageIcons(BuildContext context, YogaRoutine r) {
+    if (!showCustomManageActions) return const SizedBox.shrink();
+    final cs = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: 'Edit routine',
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+          onPressed: onEditRoutine == null
+              ? null
+              : () {
+                  Feedback.forTap(context);
+                  onEditRoutine!(r);
+                },
+          icon: Icon(Icons.edit_outlined, size: 19, color: cs.primary),
+        ),
+        IconButton(
+          tooltip: 'Delete routine',
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+          onPressed: onDeleteRoutine == null
+              ? null
+              : () {
+                  Feedback.forTap(context);
+                  onDeleteRoutine!(r);
+                },
+          icon: const Icon(Icons.delete_outline, size: 19, color: AppColors.red600),
+        ),
+      ],
+    );
+  }
 
   Gradient _softGradient(BuildContext context, Color pastel, Color accent) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -490,6 +532,7 @@ class RoutineSelectGridTab extends StatelessWidget {
 
         if (compactListLayout) {
           return ListView.separated(
+            primary: false,
             padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
             physics: const BouncingScrollPhysics(),
             itemCount: routines.length,
@@ -502,32 +545,38 @@ class RoutineSelectGridTab extends StatelessWidget {
                   (r.id == effectiveSelectedId);
               final disabled = isSavingThis || isSelected;
 
-              return ChooseRoutinePremiumCard(
-                animationIndex: index,
-                routine: r,
-                totalDays: countRoutineDaysForCard(r),
-                participantCount: countUniquePosesForCard(r),
-                isSelected: isSelected,
-                isSaving: isSavingThis,
-                selectEnabled: !disabled,
-                onOpenPreview: () => RoutineSelectPreviewPage.open(
-                  context,
-                  routine: r,
-                  poseMap: poseMap,
-                  allowedDays: allowedDays,
-                  isSelected: isSelected,
-                  isSaving: isSavingThis,
-                  onSelect: () => onSelectPressed(r),
-                ),
-                onSelect: () async {
-                  Feedback.forTap(context);
-                  final ok = await _confirmSelectPopup(
-                    context,
-                    r: r,
-                    accent: accent,
-                  );
-                  if (ok) onSelectPressed(r);
-                },
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ChooseRoutinePremiumCard(
+                    animationIndex: index,
+                    routine: r,
+                    totalDays: countRoutineDaysForCard(r),
+                    participantCount: countUniquePosesForCard(r),
+                    isSelected: isSelected,
+                    isSaving: isSavingThis,
+                    selectEnabled: !disabled,
+                    headerTrailing: _customManageIcons(context, r),
+                    onOpenPreview: () => RoutineSelectPreviewPage.open(
+                      context,
+                      routine: r,
+                      poseMap: poseMap,
+                      allowedDays: allowedDays,
+                      isSelected: isSelected,
+                      isSaving: isSavingThis,
+                      onSelect: () => onSelectPressed(r),
+                    ),
+                    onSelect: () async {
+                      Feedback.forTap(context);
+                      final ok = await _confirmSelectPopup(
+                        context,
+                        r: r,
+                        accent: accent,
+                      );
+                      if (ok) onSelectPressed(r);
+                    },
+                  ),
+                ],
               );
             },
           );
@@ -558,6 +607,7 @@ class RoutineSelectGridTab extends StatelessWidget {
             final aspect = (tileWidth / desiredHeight).clamp(0.95, 2.0);
 
             return GridView.builder(
+              primary: false,
               padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
               itemCount: routines.length,
               physics: const BouncingScrollPhysics(),
@@ -658,6 +708,7 @@ class RoutineSelectGridTab extends StatelessWidget {
                                           children: [
                                             _typeBadge(context, _typeLabel(r)),
                                             const Spacer(),
+                                            _customManageIcons(context, r),
                                             dayBadge(
                                               context,
                                               _totalDays(r),

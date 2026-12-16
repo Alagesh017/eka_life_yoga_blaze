@@ -4,7 +4,6 @@ import '../../../../app/common/utils/timezone_utils.dart';
 import '../../../../app/core/config/globals.dart';
 import '../../../../app/core/http_client_interface/api_client.dart';
 import '../../../../app/core/org/org_membership_prefs.dart';
-import '../../../leaderboard/bindings/leaderboard_bindings.dart';
 import '../../../leaderboard/services/leaderboard_service.dart';
 
 /// Resolves the signed-in user's rank on today's yoga leaderboard.
@@ -29,7 +28,6 @@ abstract final class HomeLeaderboardRankHelper {
 
   static Future<int?> todayRank({bool allowNetwork = true}) async {
     if (!Get.isRegistered<APIClient>()) return null;
-    LeaderboardBindings.ensureRegistered();
     final service = Get.find<LeaderboardService>();
     final scope = OrgMembershipPrefs.leaderboardScope;
     final dayKey = TimezoneUtils.localDateString();

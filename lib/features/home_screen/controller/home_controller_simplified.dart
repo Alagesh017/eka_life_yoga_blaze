@@ -53,18 +53,15 @@ class HomeControllerSimplified extends GetxController {
             onTimeout: () => throw Exception('Request timeout'),
           );
 
-      List<dynamic>? routineList;
-      if (body is Map<String, dynamic>) {
-        routineList = body['yoga_routines'] as List? ??
-            body['data'] as List? ??
-            body['routines'] as List?;
-      } else if (body is List) {
-        routineList = body;
-      }
+      final dynamic rawList =
+          body['data'] ?? body['yoga_routines'] ?? body['routines'];
+      final List<dynamic>? routineList = rawList is List ? rawList : null;
 
       if (routineList != null) {
-        routines.value =
-            routineList.map((e) => e as Map<String, dynamic>).toList();
+        routines.value = routineList
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
         _lastFetchTime = DateTime.now();
       } else {
         errorMessage.value = 'Invalid response format';

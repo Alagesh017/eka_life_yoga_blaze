@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:get/get.dart';
 
+import 'app/core/auth/app_session_bootstrap.dart';
 import 'app/core/config/env_config.dart';
 import 'app/core/config/global_bindings.dart';
 import 'app/core/config/globals.dart';
@@ -26,6 +27,7 @@ Future<void> main() async {
   ]);
 
   GlobalBindings().dependencies();
+  await AppSessionBootstrap.restoreOnColdStart();
   unawaited(YogaBlazeCameraBootstrap.ensureInitialized());
   runApp(const EkaLifeYogaApp());
   NativeSplashDismiss.schedule();

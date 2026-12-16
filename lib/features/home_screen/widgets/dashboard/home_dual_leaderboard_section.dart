@@ -5,12 +5,12 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../../app/common/utils/timezone_utils.dart';
 import '../../../../app/core/config/globals.dart';
 import '../../../../app/core/org/org_membership_prefs.dart';
-import '../../../leaderboard/bindings/leaderboard_bindings.dart';
 import '../../../leaderboard/services/leaderboard_service.dart';
 import '../../../leaderboard/services/steps_leaderboard_service.dart';
 import '../../view/helpers/home_leaderboard_display_helper.dart';
 import '../../view/helpers/home_screen_theme.dart';
 import '../../view/home_leaderboard_detail_page.dart';
+import '../../../step_counter/step_counter_home_bootstrap.dart';
 
 class HomeDualLeaderboardSection extends StatefulWidget {
   const HomeDualLeaderboardSection({super.key});
@@ -39,24 +39,25 @@ class _HomeDualLeaderboardSectionState extends State<HomeDualLeaderboardSection>
   }
 
   Future<void> _load() async {
-    LeaderboardBindings.ensureRegistered();
     final scope = OrgMembershipPrefs.leaderboardScope;
     final tz = TimezoneUtils.deviceTz();
     final date = TimezoneUtils.localDateString();
 
     try {
-      final yogaResult =
-          await Get.find<LeaderboardService>().fetchDailyLeaderboard(
+      final yogaFuture =
+          Get.find<LeaderboardService>().fetchDailyLeaderboard(
         scope: scope,
         tz: tz,
         date: date,
       );
+      await StepCounterHomeBootstrap.ensureSyncedForLeaderboard();
       final stepsResult =
           await Get.find<StepsLeaderboardService>().fetchDailyLeaderboard(
         scope: scope,
         tz: tz,
         date: date,
       );
+      final yogaResult = await yogaFuture;
       if (!mounted) return;
       setState(() {
         _yogaRows = yogaResult.rows;
