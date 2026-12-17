@@ -29,7 +29,6 @@ import '../ui/yoga_blaze_lite_hud.dart';
 import '../ui/yoga_pose_reference_image.dart';
 import '../yoga/yoga_canvas_metrics.dart';
 import '../yoga/yoga_landmark_pipeline.dart';
-
 /// Blaze camera (isolated layer) + lightweight HUD (separate rebuilds).
 class YogaBlazePracticeScreen extends StatefulWidget {
   const YogaBlazePracticeScreen({
@@ -56,12 +55,14 @@ class YogaBlazePracticeScreen extends StatefulWidget {
     int? initialYogaIndex,
     int initialSet = 1,
     int? initialYogaId,
+    bool? useFrontCamera,
     Key? key,
   }) {
     return YogaBlazePracticeScreen(
       key: key,
       title: args.title,
       yogaCodeId: yogaCodeId,
+      useFrontCamera: useFrontCamera,
       imgPath: args.imgPath,
       metValue: args.metValue,
       allYogaNames: args.allYogaNames,
@@ -111,7 +112,8 @@ class YogaBlazePracticeScreen extends StatefulWidget {
       _YogaBlazePracticeScreenState();
 }
 
-class _YogaBlazePracticeScreenState extends State<YogaBlazePracticeScreen> {
+class _YogaBlazePracticeScreenState extends State<YogaBlazePracticeScreen>
+    with WidgetsBindingObserver {
   final _hudKey = GlobalKey<_BlazeHudState>();
   final _cameraKey = GlobalKey<_BlazeCameraLayerState>();
   final _cameraBusy = ValueNotifier<bool>(true);
@@ -127,6 +129,7 @@ class _YogaBlazePracticeScreenState extends State<YogaBlazePracticeScreen> {
   @override
   void initState() {
     super.initState();
+    Calculation.isAccuracyPaused = false;
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     _totalSets = widget.sets ?? 3;
     _requiredSeconds = widget.seconds ?? 20;
@@ -138,10 +141,18 @@ class _YogaBlazePracticeScreenState extends State<YogaBlazePracticeScreen> {
       ..stop()
       ..reset();
     YogaBlazeActivityLogger.clearSessionKey(widget.launchArgs);
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_logActivityOnEnter());
     });
     unawaited(YogaScreenWake.acquire());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(YogaScreenWake.reassertIfHeld());
+    }
   }
 
   Future<void> _logActivityOnEnter() async {
@@ -180,6 +191,7 @@ class _YogaBlazePracticeScreenState extends State<YogaBlazePracticeScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(_logActivityOnExit());
     _cameraBusy.dispose();
     Calculation.timer.stop();

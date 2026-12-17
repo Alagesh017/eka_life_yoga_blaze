@@ -9,6 +9,8 @@ import 'package:get/get.dart';
 import '../../../app/core/auth/app_session_bootstrap.dart';
 import '../../../app/core/auth/session_auth_gate.dart';
 import '../../../app/core/auth/token_refresh_starter.dart';
+import '../../../app/core/config/globals.dart';
+import '../../../app/core/services/logged_in_access_permissions.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../yoga/home_screen.dart';
 import '../navigation/profile_completion_navigation.dart';
@@ -94,8 +96,10 @@ class _AiProfileIntroPageState extends State<AiProfileIntroPage>
 
   Future<void> _onSkip() async {
     await ProfileCompletionStatus.markIntroSkipped();
+    await Globals.sharedPreferences.setBool('isLoggedIn', true);
     await SessionAuthGate.ensureFreshAccessToken();
     TokenRefreshStarter.startTokenRefreshService();
+    LoggedInAccessPermissions.scheduleAfterAuthHomeLanding();
     if (!mounted) return;
     Get.offAll(() => const HomeScreen());
   }

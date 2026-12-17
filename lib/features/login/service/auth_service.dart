@@ -18,6 +18,7 @@ import '../../../app/core/api_end_points/uri_constants.dart';
 import '../../../app/core/http_client_interface/models/request_object.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../app/core/services/logged_in_access_permissions.dart';
+import '../../../features/profile_completion/profile_completion_status.dart';
 import '../../../features/subscription/controller/subscription_controller.dart';
 import '../../../features/subscription/controller/pro_approval_controller.dart';
 
@@ -203,12 +204,7 @@ class AuthService extends GetxService {
             'full_name', response['full_name'] ?? response['username'] ?? '');
         await Globals.sharedPreferences.setBool('isLoggedIn', true);
         await Globals.sharedPreferences.setBool('isTrainerLoggedIn', false);
-        await Globals.sharedPreferences
-            .setBool('first_time_user', response['first_time_user'] ?? false);
-        await Globals.sharedPreferences
-            .setBool('is_test_user', response['is_test_user'] ?? false);
-        await Globals.sharedPreferences
-            .setString('gender', response['gender'] ?? '');
+        await _persistProfileFlagsFromLogin(response);
 
         final workoutTime = response['preferred_workout_time'];
         if (workoutTime != null && workoutTime.toString().isNotEmpty) {
@@ -955,11 +951,7 @@ class AuthService extends GetxService {
       type: EkaToastType.success,
     );
 
-    Globals.sharedPreferences
-        .setBool('first_time_user', response['first_time_user'] ?? false);
-    Globals.sharedPreferences
-        .setBool('is_test_user', response['is_test_user'] ?? false);
-    Globals.sharedPreferences.setString('gender', response['gender'] ?? '');
+    await _persistProfileFlagsFromLogin(response);
 
     final workoutTime = response['preferred_workout_time'];
     if (workoutTime != null && workoutTime.toString().isNotEmpty) {
@@ -1017,6 +1009,7 @@ class AuthService extends GetxService {
         await Globals.sharedPreferences.setBool('isLoggedIn', true);
         await Globals.sharedPreferences.setBool('isTrainerLoggedIn', false);
         await Globals.sharedPreferences.setBool('first_time_user', true);
+        LoggedInAccessPermissions.markPendingAfterLogin();
         await Globals.sharedPreferences.setString('gender', '');
         await Globals.sharedPreferences.setDouble('weight', 0.0);
 
@@ -1065,6 +1058,33 @@ class AuthService extends GetxService {
       );
       return false;
     }
+  }
+
+  Future<void> _persistProfileFlagsFromLogin(Map<String, dynamic> response) async {
+    final prefs = Globals.sharedPreferences;
+    final firstTime = response['first_time_user'] == true;
+    await prefs.setBool('first_time_user', firstTime);
+    await prefs.setBool('is_test_user', response['is_test_user'] == true);
+    await prefs.setString('gender', (response['gender'] ?? '').toString());
+
+    if (!firstTime) {
+      await ProfileCompletionStatus.clearIntroSkipped();
+    }
+
+    double? parseNum(dynamic v) {
+      if (v == null) return null;
+      if (v is num) return v.toDouble();
+      return double.tryParse(v.toString());
+    }
+
+    final height = parseNum(response['height']);
+    final weight = parseNum(response['weight']);
+    final bmi = parseNum(response['BMI'] ?? response['bmi']);
+    final bmr = parseNum(response['BMR'] ?? response['bmr']);
+    if (height != null && height > 0) await prefs.setDouble('height', height);
+    if (weight != null && weight > 0) await prefs.setDouble('weight', weight);
+    if (bmi != null && bmi > 0) await prefs.setDouble('bmi', bmi);
+    if (bmr != null && bmr > 0) await prefs.setDouble('bmr', bmr);
   }
 
   Future<void> _persistRoutineAndDayList(
@@ -1227,12 +1247,7 @@ class AuthService extends GetxService {
         await Globals.sharedPreferences.setString(
             'full_name', response['full_name'] ?? response['username'] ?? '');
         await Globals.sharedPreferences.setBool('isLoggedIn', true);
-        await Globals.sharedPreferences
-            .setBool('first_time_user', response['first_time_user'] ?? false);
-        await Globals.sharedPreferences
-            .setBool('is_test_user', response['is_test_user'] ?? false);
-        await Globals.sharedPreferences
-            .setString('gender', response['gender'] ?? '');
+        await _persistProfileFlagsFromLogin(response);
 
         final numWeight = response['weight'];
         final double safeWeight = numWeight is num ? numWeight.toDouble() : 0.0;

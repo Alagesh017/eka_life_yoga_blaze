@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -29,12 +30,22 @@ class LoggedInAccessPermissions {
     _ranThisLaunch = false;
   }
 
+  /// After login / profile skip: queue prompts and run once home is ready.
+  static void scheduleAfterAuthHomeLanding() {
+    markPendingAfterLogin();
+    unawaited(
+      Future<void>.delayed(const Duration(milliseconds: 500), () async {
+        await requestWhenHomeVisible(force: true);
+      }),
+    );
+  }
+
   /// Call when [HomeScreen] (yoga home shell) is shown.
-  static Future<void> requestWhenHomeVisible() async {
+  static Future<void> requestWhenHomeVisible({bool force = false}) async {
     final loggedIn = Globals.sharedPreferences.getBool('isLoggedIn') ?? false;
     if (!loggedIn) return;
 
-    final shouldRun = _pendingAfterLogin || !_ranThisLaunch;
+    final shouldRun = force || _pendingAfterLogin || !_ranThisLaunch;
     if (!shouldRun || _inFlight) return;
 
     _inFlight = true;
@@ -75,17 +86,33 @@ class LoggedInAccessPermissions {
   }
 
   static Future<void> _requestPhysicalActivity() async {
-    if (await StepCounterPermissions.isActivityGranted()) return;
+    if (Platform.isAndroid) {
+      final status = await Permission.activityRecognition.status;
+      if (status.isGranted || status.isLimited) return;
+      if (status.isPermanentlyDenied) return;
+      await PermissionRequestGate.run(
+        () => Permission.activityRecognition.request(),
+      );
+      return;
+    }
+
+    if (Platform.isIOS) {
+      final motion = await Permission.sensors.status;
+      if (motion.isGranted || motion.isLimited) return;
+      if (motion.isPermanentlyDenied) return;
+      await PermissionRequestGate.run(() => Permission.sensors.request());
+      return;
+    }
+
+    if (await StepCounterPermissions.isPhysicalMotionGranted()) return;
     if (await StepCounterPermissions.isPermanentlyDenied()) return;
     await StepCounterPermissions.requestActivityIfNeeded();
   }
 
   /// Health Connect install / step permissions (after notifications + activity).
   static Future<void> _requestBackgroundStepAccess() async {
-    if (!await StepCounterPermissions.isActivityGranted()) return;
-    if (Platform.isAndroid) {
-      await StepCounterPermissions.requestBackgroundRuntimeOnStepPage();
-    }
+    if (!await StepCounterPermissions.isPhysicalMotionGranted()) return;
+    await StepCounterPermissions.requestHealthConnectIfNeeded();
   }
 
   static Future<void> _registerPushTokenIfPossible() async {

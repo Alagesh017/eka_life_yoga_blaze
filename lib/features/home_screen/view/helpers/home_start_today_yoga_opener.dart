@@ -26,8 +26,24 @@ class TodayYogaTabSnapshot {
   final String? userId;
   final Map? routineMetadata;
 
-  static const noRoutine = TodayYogaTabSnapshot._(kind: TodayYogaTabKind.noRoutine);
-  static const restDay = TodayYogaTabSnapshot._(kind: TodayYogaTabKind.restDay);
+  static const noRoutine =
+      TodayYogaTabSnapshot._(kind: TodayYogaTabKind.noRoutine);
+
+  /// Routine is selected but today is not a scheduled weekday (no day key).
+  factory TodayYogaTabSnapshot.noSessionToday({
+    required int routineId,
+    required String routineName,
+    String? userId,
+    Map? routineMetadata,
+  }) {
+    return TodayYogaTabSnapshot._(
+      kind: TodayYogaTabKind.restDay,
+      routineId: routineId,
+      routineName: routineName,
+      userId: userId,
+      routineMetadata: routineMetadata,
+    );
+  }
 
   factory TodayYogaTabSnapshot.ready({
     required int routineId,
@@ -106,7 +122,14 @@ class HomeStartTodayYogaOpener {
         mappedDayKey = _dayKeyForToday(controller, selectedRoutineId);
       }
       if (mappedDayKey == null) {
-        return TodayYogaTabSnapshot.restDay;
+        final selectedRoutineName =
+            Globals.sharedPreferences.getString('selectedRoutineName');
+        return TodayYogaTabSnapshot.noSessionToday(
+          routineId: selectedRoutineId,
+          routineName: selectedRoutineName ?? 'Routine',
+          userId: _readUserId(),
+          routineMetadata: routine?['yoga_metadata'] as Map?,
+        );
       }
     }
 
@@ -138,11 +161,18 @@ class HomeStartTodayYogaOpener {
     }
 
     if (snap.kind == TodayYogaTabKind.restDay) {
+      if (Get.isRegistered<HomeShellController>()) {
+        Get.find<HomeShellController>().openTab(
+          HomeShellController.yogaTabIndex,
+          force: true,
+        );
+        return;
+      }
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Today is a rest day in your schedule. Enjoy the break!',
+            'No session scheduled for today in your routine.',
           ),
         ),
       );

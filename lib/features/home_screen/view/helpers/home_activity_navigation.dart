@@ -46,16 +46,16 @@ class HomeActivityNavigation {
       return;
     }
 
-    final path = '${Routes.yogaHome}?tab=$index';
-    try {
-      context.go(path);
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.go('${Routes.yogaHome}?tab=$index');
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (Get.isRegistered<HomeShellController>()) {
           Get.find<HomeShellController>().openTab(index);
         }
       });
       return;
-    } catch (_) {}
+    }
 
     fallback();
   }

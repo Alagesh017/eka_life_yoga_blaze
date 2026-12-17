@@ -5,7 +5,6 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:get/get.dart';
 export '../../service/user_service.dart';
 import '../../../../app/common/widgets_lib/shared_widgets/feature_safe_body.dart';
 import '../../../../core/constants/asset_paths.dart';
@@ -428,57 +427,100 @@ class DaysBadge extends StatelessWidget {
   }
 }
 
-class EditDaysSheetLite extends StatelessWidget {
+class EditDaysSheetLite extends StatefulWidget {
   final List<DayOption> days;
   final Set<int> initialSelected;
   final Color headerColor;
   final bool compact;
-  final RxSet<int> _selected;
+  /// When set, user must select exactly this many weekdays (Ask AI / fixed-count routines).
+  final int? exactSelectionCount;
+  final String? headerTitle;
+  final String? headerSubtitle;
+  final String saveLabel;
 
-  EditDaysSheetLite({
+  const EditDaysSheetLite({
     super.key,
     required this.days,
     required this.initialSelected,
     required this.headerColor,
     this.compact = false,
-  }) : _selected = <int>{...initialSelected}.obs;
+    this.exactSelectionCount,
+    this.headerTitle,
+    this.headerSubtitle,
+    this.saveLabel = 'Save',
+  });
 
+  @override
+  State<EditDaysSheetLite> createState() => _EditDaysSheetLiteState();
+}
+
+class _EditDaysSheetLiteState extends State<EditDaysSheetLite> {
   static const _short = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
+  late Set<int> _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = {...widget.initialSelected};
+  }
+
+  void _capToExactCount() {
+    final n = widget.exactSelectionCount;
+    if (n == null || _selected.length <= n) return;
+    final sorted = _selected.toList()..sort();
+    _selected = sorted.take(n).toSet();
+  }
+
   void _applyQuick(QuickPick qp) {
+    final days = widget.days;
     switch (qp) {
       case QuickPick.all:
-        _selected.assignAll(days.map((d) => d.id));
+        _selected = days.map((d) => d.id).toSet();
         break;
       case QuickPick.weekdays:
-        _selected.assignAll(days
+        _selected = days
             .where((d) => d.id >= 1 && d.id <= 5)
-            .map((d) => d.id));
+            .map((d) => d.id)
+            .toSet();
         break;
       case QuickPick.weekend:
-        _selected.assignAll(
-            days.where((d) => d.id == 6 || d.id == 7).map((d) => d.id));
+        _selected = days
+            .where((d) => d.id == 6 || d.id == 7)
+            .map((d) => d.id)
+            .toSet();
         break;
       case QuickPick.invert:
         final all = days.map((d) => d.id).toSet();
-        _selected.assignAll(all.difference(_selected.toSet()));
+        _selected = all.difference(_selected);
         break;
       case QuickPick.clear:
-        _selected.clear();
+        _selected = {};
         break;
     }
+    _capToExactCount();
+    setState(() {});
   }
 
   void _toggleDay(int id, bool value) {
-    if (value) {
-      _selected.add(id);
-    } else {
-      _selected.remove(id);
-    }
+    setState(() {
+      if (value) {
+        final n = widget.exactSelectionCount;
+        if (n != null && _selected.length >= n && !_selected.contains(id)) {
+          return;
+        }
+        _selected.add(id);
+      } else {
+        _selected.remove(id);
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final compact = widget.compact;
+    final exactSelectionCount = widget.exactSelectionCount;
+    final headerColor = widget.headerColor;
     final onHeader = autoOnColor(mixWithTeal(headerColor));
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
@@ -579,14 +621,20 @@ class EditDaysSheetLite extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  compact ? 'Workout days' : 'Edit day preference',
+                                  widget.headerTitle ??
+                                      (compact
+                                          ? 'Workout days'
+                                          : 'Edit day preference'),
                                   style: titleStyle,
                                 ),
                                 SizedBox(height: compact ? 2 : 4),
                                 Text(
-                                  compact
-                                      ? 'Tap days to toggle'
-                                      : 'Choose the days you want to practice',
+                                  widget.headerSubtitle ??
+                                      (exactSelectionCount != null
+                                          ? 'Pick exactly $exactSelectionCount day${exactSelectionCount == 1 ? '' : 's'} for this routine'
+                                          : compact
+                                              ? 'Tap days to toggle'
+                                              : 'Choose the days you want to practice'),
                                   style: subtitleStyle,
                                 ),
                               ],
@@ -680,67 +728,63 @@ class EditDaysSheetLite extends StatelessWidget {
 
                         SizedBox(height: compact ? 8 : 12),
 
-                        Obx(
-                          () => Text(
-                            '${_selected.length} day${_selected.length == 1 ? '' : 's'} selected',
-                            style: compact
-                                ? tt.labelSmall?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color: HomeScreenTheme.mutedText(context),
-                                  )
-                                : tt.labelMedium?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                    color: HomeScreenTheme.bodyText(context),
-                                  ),
-                          ),
+                        Text(
+                          exactSelectionCount != null
+                              ? '${_selected.length} of $exactSelectionCount day${exactSelectionCount == 1 ? '' : 's'} selected'
+                              : '${_selected.length} day${_selected.length == 1 ? '' : 's'} selected',
+                          style: compact
+                              ? tt.labelSmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: HomeScreenTheme.mutedText(context),
+                                )
+                              : tt.labelMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: HomeScreenTheme.bodyText(context),
+                                ),
                         ),
 
                         SizedBox(height: compact ? 8 : 12),
 
                         // Day chips (centered)
-                        Obx(
-                          () => Wrap(
-                            spacing: compact ? 6 : 8,
-                            runSpacing: compact ? 6 : 8,
-                            alignment: WrapAlignment.center,
-                            children: List.generate(7, (i) {
-                              final id = i + 1;
-                              final on = _selected.contains(id);
-                              return FilterChip(
-                                label: Text(
-                                  _short[i],
-                                  style: (compact
-                                          ? tt.labelSmall
-                                          : tt.labelLarge)
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: compact ? 12 : null,
-                                      ),
+                        Wrap(
+                          spacing: compact ? 6 : 8,
+                          runSpacing: compact ? 6 : 8,
+                          alignment: WrapAlignment.center,
+                          children: List.generate(7, (i) {
+                            final id = i + 1;
+                            final on = _selected.contains(id);
+                            return FilterChip(
+                              label: Text(
+                                _short[i],
+                                style: (compact ? tt.labelSmall : tt.labelLarge)
+                                    ?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: compact ? 12 : null,
                                 ),
-                                selected: on,
-                                onSelected: (v) => _toggleDay(id, v),
-                                showCheckmark: false,
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: compact ? 4 : 8,
-                                  vertical: compact ? 0 : 4,
-                                ),
-                                visualDensity: VisualDensity.compact,
-                                selectedColor: HomeScreenTheme.isDark(context)
-                                    ? AppColors.white.withValues(alpha: 0.14)
-                                    : AppColors.grey200,
-                                backgroundColor:
-                                    HomeScreenTheme.cardSurface(context),
-                                side: BorderSide(
-                                  color: on
-                                      ? HomeScreenTheme.bodyText(context)
-                                          .withValues(alpha: 0.35)
-                                      : sheetBorder,
-                                ),
-                                materialTapTargetSize:
-                                    MaterialTapTargetSize.shrinkWrap,
-                              );
-                            }),
-                          ),
+                              ),
+                              selected: on,
+                              onSelected: (v) => _toggleDay(id, v),
+                              showCheckmark: false,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: compact ? 4 : 8,
+                                vertical: compact ? 0 : 4,
+                              ),
+                              visualDensity: VisualDensity.compact,
+                              selectedColor: HomeScreenTheme.isDark(context)
+                                  ? AppColors.white.withValues(alpha: 0.14)
+                                  : AppColors.grey200,
+                              backgroundColor:
+                                  HomeScreenTheme.cardSurface(context),
+                              side: BorderSide(
+                                color: on
+                                    ? HomeScreenTheme.bodyText(context)
+                                        .withValues(alpha: 0.35)
+                                    : sheetBorder,
+                              ),
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                            );
+                          }),
                         ),
 
                         SizedBox(height: compact ? 10 : 16),
@@ -780,25 +824,37 @@ class EditDaysSheetLite extends StatelessWidget {
                                   ),
                                   backgroundColor: compact
                                       ? const Color(0xFF7AD4E8)
-                                      : cs.primary,
+                                      : AppColors.primaryButtonColor,
                                   foregroundColor: compact
                                       ? AppColors.deepIndigo
-                                      : null,
+                                      : AppColors.white,
+                                  disabledBackgroundColor:
+                                      AppColors.primaryButtonColor
+                                          .withValues(alpha: 0.45),
+                                  disabledForegroundColor:
+                                      AppColors.white.withValues(alpha: 0.72),
                                   textStyle: compact
                                       ? tt.labelMedium?.copyWith(
                                           fontWeight: FontWeight.w700,
                                         )
-                                      : null,
+                                      : tt.titleSmall?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                   shape: RoundedRectangleBorder(
                                     borderRadius:
                                         BorderRadius.circular(compact ? 10 : 12),
                                   ),
                                 ),
-                                onPressed: () {
-                                  final sorted = _selected.toList()..sort();
-                                  Navigator.of(context).pop(sorted);
-                                },
-                                child: const Text('Save'),
+                                onPressed: exactSelectionCount == null ||
+                                        _selected.length ==
+                                            exactSelectionCount
+                                    ? () {
+                                        final sorted = _selected.toList()
+                                          ..sort();
+                                        Navigator.of(context).pop(sorted);
+                                      }
+                                    : null,
+                                child: Text(widget.saveLabel),
                               ),
                             ),
                           ],

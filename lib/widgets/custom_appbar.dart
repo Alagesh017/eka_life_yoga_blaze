@@ -9,6 +9,7 @@ import '../app/core/config/globals.dart';
 import '../app/core/controllers/app_theme_controller.dart';
 import '../app/core/org/org_membership_prefs.dart';
 import '../app/core/navigation/app_drawer_opener.dart';
+import '../app/core/shell/home_shell_controller.dart';
 import '../app/navigation/routes/routes.dart';
 import '../features/home_screen/view/helpers/home_screen_theme.dart';
 import '../features/subscription/controller/subscription_controller.dart';
@@ -143,10 +144,16 @@ class _CustomAppBarState extends State<CustomAppBar> with SingleTickerProviderSt
                       () {
                         if (Navigator.of(context).canPop()) {
                           Navigator.of(context).pop();
-                        } else if (GoRouter.of(context).canPop()) {
-                          GoRouter.of(context).pop();
                         } else {
-                          context.go(Routes.yogaHome);
+                          final router = GoRouter.maybeOf(context);
+                          if (router != null && router.canPop()) {
+                            router.pop();
+                          } else if (Get.isRegistered<HomeShellController>()) {
+                            Get.find<HomeShellController>()
+                                .openTab(HomeShellController.homeTabIndex);
+                          } else {
+                            router?.go(Routes.yogaHome);
+                          }
                         }
                       },
                 )

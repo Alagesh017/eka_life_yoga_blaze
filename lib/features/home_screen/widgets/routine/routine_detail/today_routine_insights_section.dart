@@ -2,12 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../../app/core/config/globals.dart';
 import '../../../../../app/core/org/org_membership_prefs.dart';
-import '../../../../../app/navigation/routes/routes.dart';
+import '../../../../../app/core/shell/home_shell_controller.dart';
 import '../../../../../features/custom_routines/view/create_routine_page.dart';
 import '../../../view/helpers/home_routine_select_opener.dart';
 import '../../../view/helpers/home_screen_theme.dart';
@@ -536,7 +535,11 @@ Future<void> openRoutineSelectionFromTodayPage(
 
   if (after > 0 && after != currentRoutineId) {
     if (embeddedInShell) {
-      context.go('${Routes.yogaHome}?tab=1');
+      if (Get.isRegistered<HomeShellController>()) {
+        final shell = Get.find<HomeShellController>();
+        shell.openTab(HomeShellController.yogaTabIndex, force: true);
+        shell.reloadYogaTab();
+      }
     } else if (context.mounted) {
       Navigator.of(context).pop();
     }

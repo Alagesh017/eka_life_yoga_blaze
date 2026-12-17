@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../../yoga_blaze/view/yoga_blaze_practice_screen.dart';
+import '../calibration/phone_placement_screen.dart';
 import '../../yoga_calculation/calculation.dart';
 import '../../yoga_calculation/calculation_controller.dart';
 import '../../yoga_calculation/calculation_service.dart';
@@ -162,10 +162,10 @@ class _YogaPreCameraLoaderState extends State<YogaPreCameraLoader> {
 
       await Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          builder: (_) => YogaBlazePracticeScreen.fromLaunchArgs(
-            widget.args,
+          builder: (_) => PhonePlacementScreen(
+            args: widget.args,
             yogaCodeId: codeId,
-            key: ValueKey(sessionKey),
+            sessionKey: sessionKey,
           ),
         ),
       );

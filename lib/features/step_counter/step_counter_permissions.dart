@@ -19,6 +19,35 @@ class StepCounterPermissions {
 
   static Future<bool> isActivityGranted() => _repo.hasPermissions();
 
+  /// Motion / activity recognition only (not Health Connect read access).
+  static Future<bool> hasHealthStepsReadAccess() async {
+    return _repo.hasHealthStepsReadAccess();
+  }
+
+  /// Health Connect install (if needed) + step read authorization dialog.
+  static Future<void> requestHealthConnectIfNeeded() async {
+    if (!await isPhysicalMotionGranted()) return;
+    if (await hasHealthStepsReadAccess()) return;
+
+    if (Platform.isAndroid && !await _repo.isHealthPlatformInstalled()) {
+      await _repo.openHealthPlatformInstall();
+    }
+
+    await PermissionRequestGate.run(() => _repo.requestPermissions());
+  }
+
+  static Future<bool> isPhysicalMotionGranted() async {
+    if (Platform.isAndroid) {
+      final activity = await Permission.activityRecognition.status;
+      return activity.isGranted || activity.isLimited;
+    }
+    if (Platform.isIOS) {
+      final motion = await Permission.sensors.status;
+      return motion.isGranted || motion.isLimited;
+    }
+    return false;
+  }
+
   /// Shows the system Health Connect / HealthKit dialog when needed.
   static Future<bool> requestActivityIfNeeded() async {
     if (await _repo.hasPermissions()) return true;

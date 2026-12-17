@@ -61,14 +61,23 @@ class UserService extends GetxService {
     }
   }
 
-  static Future<bool> updateDayList(String userId, List<int> days) async {
+  static Future<bool> updateDayList(
+    String userId,
+    List<int> days, {
+    bool preserveSelectedRoutine = false,
+  }) async {
     try {
+      final sorted = [...days]..sort();
       final api = resolveUserServiceApiClient();
       final res = await api
           .put(
             RequestObject(
               uri: URIConstants.userDayList(userId),
-              payload: {'days': days},
+              payload: {
+                'days': sorted,
+                if (preserveSelectedRoutine)
+                  'preserve_selected_routine': true,
+              },
             ),
             protected: true,
           )

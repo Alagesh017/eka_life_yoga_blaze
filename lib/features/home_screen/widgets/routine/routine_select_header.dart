@@ -507,12 +507,15 @@ class RoutineSelectHeader extends StatelessWidget {
                 if (!flatChrome) const SizedBox(height: 12),
                 if (!flatChrome)
                   Obx(
-                    () => DaysBadge(
-                      allowedDays: _localAllowedDays.toList(),
-                      onTap: OrgMembershipPrefs.lockMemberProgram
-                          ? null
-                          : () => _openEditDaysSheet(context),
-                    ),
+                    () {
+                      final count = _localAllowedDays.length;
+                      return DaysBadge(
+                        allowedDays: _localAllowedDays.take(count).toList(),
+                        onTap: OrgMembershipPrefs.lockMemberProgram
+                            ? null
+                            : () => _openEditDaysSheet(context),
+                      );
+                    },
                   ),
                 if (!flatChrome) const SizedBox(height: 12),
                 SizedBox(width: double.infinity, child: searchField),
@@ -539,12 +542,15 @@ class RoutineSelectHeader extends StatelessWidget {
               if (!flatChrome) const SizedBox(height: 12),
               if (!flatChrome)
                 Obx(
-                  () => DaysBadge(
-                    allowedDays: _localAllowedDays.toList(),
-                    onTap: OrgMembershipPrefs.lockMemberProgram
-                        ? null
-                        : () => _openEditDaysSheet(context),
-                  ),
+                  () {
+                    final count = _localAllowedDays.length;
+                    return DaysBadge(
+                      allowedDays: _localAllowedDays.take(count).toList(),
+                      onTap: OrgMembershipPrefs.lockMemberProgram
+                          ? null
+                          : () => _openEditDaysSheet(context),
+                    );
+                  },
                 ),
               if (!flatChrome) const SizedBox(height: 12),
               SizedBox(width: double.infinity, child: searchField),

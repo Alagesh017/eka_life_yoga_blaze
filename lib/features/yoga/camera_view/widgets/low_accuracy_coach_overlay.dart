@@ -2,15 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../../styles/themes/app_colors.dart';
 
-/// Full-screen reference pose with a soft, blended pulsing red glow
-/// (0–50% coach bursts).
+/// Pulsing red border warning when form accuracy is low (no center image).
 class LowAccuracyCoachOverlay extends StatefulWidget {
-  const LowAccuracyCoachOverlay({
-    super.key,
-    required this.poseImage,
-  });
-
-  final Widget poseImage;
+  const LowAccuracyCoachOverlay({super.key});
 
   @override
   State<LowAccuracyCoachOverlay> createState() =>
@@ -38,89 +32,56 @@ class _LowAccuracyCoachOverlayState extends State<LowAccuracyCoachOverlay>
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // Same layout as the original (known to work).
-        ColoredBox(
-          color: AppColors.black.withValues(alpha: 0.55),
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 80, 20, 140),
-              child: widget.poseImage,
-            ),
-          ),
-        ),
-
-        // Soft blended red glow around the screen edges.
-        Positioned.fill(
-          child: IgnorePointer(
-            child: AnimatedBuilder(
-              animation: _blink,
-              builder: (context, child) {
-                final t = Curves.easeInOut.transform(_blink.value);
-                final strong = 0.35 + (0.30 * t);
-                final soft = 0.10 + (0.12 * t);
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // Radial vignette: transparent centre -> red edges.
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          radius: 1.0,
-                          colors: [
-                            AppColors.red.withValues(alpha: 0.0),
-                            AppColors.red.withValues(alpha: 0.0),
-                            AppColors.red.withValues(alpha: soft),
-                            AppColors.red.withValues(alpha: strong),
-                          ],
-                          stops: const [0.0, 0.6, 0.85, 1.0],
-                        ),
-                      ),
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: _blink,
+        builder: (context, child) {
+          final t = Curves.easeInOut.transform(_blink.value);
+          final borderAlpha = 0.45 + (0.45 * t);
+          final glowBlur = 8.0 + (12 * t);
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: AppColors.red.withValues(alpha: borderAlpha),
+                      width: 4,
                     ),
-                    // Soft gradient strips on each edge (smooth, no hard line).
-                    _edge(Alignment.topCenter, Alignment.bottomCenter,
-                        strong, top: true),
-                    _edge(Alignment.bottomCenter, Alignment.topCenter,
-                        strong, bottom: true),
-                    _edge(Alignment.centerLeft, Alignment.centerRight,
-                        strong, left: true),
-                    _edge(Alignment.centerRight, Alignment.centerLeft,
-                        strong, right: true),
-                  ],
-                );
-              },
-            ),
-          ),
-        ),
-
-        // Small warning pill (no layout impact on the pose).
-        Positioned(
-          top: MediaQuery.of(context).padding.top + 16,
-          left: 0,
-          right: 0,
-          child: IgnorePointer(
-            child: Center(
-              child: AnimatedBuilder(
-                animation: _blink,
-                builder: (context, child) {
-                  final t = Curves.easeInOut.transform(_blink.value);
-                  return Container(
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.red.withValues(alpha: 0.35 * t),
+                        blurRadius: glowBlur,
+                        spreadRadius: 2,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              _edgeGlow(t),
+              Positioned(
+                top: MediaQuery.of(context).padding.top + 16,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 8),
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.black.withValues(alpha: 0.45),
                       borderRadius: BorderRadius.circular(30),
                       border: Border.all(
                         color: AppColors.red.withValues(alpha: 0.5 + 0.3 * t),
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.red.withValues(alpha: 0.25 * t),
-                          blurRadius: 16,
-                        ),
-                      ],
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -137,50 +98,41 @@ class _LowAccuracyCoachOverlayState extends State<LowAccuracyCoachOverlay>
                             color: Colors.white,
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            letterSpacing: 0.4,
                           ),
                         ),
                       ],
                     ),
-                  );
-                },
+                  ),
+                ),
               ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _edgeGlow(double t) {
+    final strong = 0.22 + (0.28 * t);
+    final soft = 0.06 + (0.10 * t);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              radius: 1.0,
+              colors: [
+                AppColors.red.withValues(alpha: 0.0),
+                AppColors.red.withValues(alpha: 0.0),
+                AppColors.red.withValues(alpha: soft),
+                AppColors.red.withValues(alpha: strong),
+              ],
+              stops: const [0.0, 0.55, 0.82, 1.0],
             ),
           ),
         ),
       ],
-    );
-  }
-
-  Widget _edge(
-    Alignment begin,
-    Alignment end,
-    double alpha, {
-    bool top = false,
-    bool bottom = false,
-    bool left = false,
-    bool right = false,
-  }) {
-    const size = 70.0;
-    return Positioned(
-      top: (top || left || right) ? 0 : null,
-      bottom: (bottom || left || right) ? 0 : null,
-      left: (left || top || bottom) ? 0 : null,
-      right: (right || top || bottom) ? 0 : null,
-      width: (left || right) ? size : null,
-      height: (top || bottom) ? size : null,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: begin,
-            end: end,
-            colors: [
-              AppColors.red.withValues(alpha: alpha * 0.8),
-              AppColors.red.withValues(alpha: 0.0),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

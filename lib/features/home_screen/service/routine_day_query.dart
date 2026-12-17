@@ -42,12 +42,16 @@ Map<String, dynamic> buildRoutineDayQueryParams({
 }) {
   final qp = <String, dynamic>{
     'tz': TimezoneUtils.deviceTz(),
-    'iso_weekday': isoWeekday ?? DateTime.now().weekday,
   };
   if (dayOnly) {
     qp['day_only'] = '1';
+    qp['iso_weekday'] = isoWeekday ?? DateTime.now().weekday;
+  } else if (isoWeekday != null) {
+    qp['iso_weekday'] = isoWeekday;
   }
-  final prefs = dayPrefs ?? readUserWeekdayPrefsFromPrefs();
+  // Explicit `dayPrefs` (even empty) skips falling back to stored user prefs.
+  final prefs =
+      dayPrefs != null ? dayPrefs : readUserWeekdayPrefsFromPrefs();
   if (prefs.isNotEmpty) {
     qp['day_prefs'] = prefs.join(',');
   }

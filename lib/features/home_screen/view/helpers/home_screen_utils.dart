@@ -1,8 +1,13 @@
-
+import 'dart:convert';
 
 import '../../../../app/core/config/globals.dart';
 
 class HomeScreenUtils {
+  /// JSON round-trip so nested maps/lists are safe to mutate (prefs / GetX cache).
+  static Map<String, dynamic> deepCloneJsonMap(Map<String, dynamic> source) {
+    return jsonDecode(jsonEncode(source)) as Map<String, dynamic>;
+  }
+
   static Uri buildRoutinesUri({
     required String routinesEndpoint,
     required String? userId,

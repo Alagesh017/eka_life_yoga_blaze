@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 import '../../../app/core/auth/session_auth_gate.dart';
 import '../../../app/core/auth/token_refresh_starter.dart';
 import '../../../app/core/config/globals.dart';
+import '../../../app/core/services/logged_in_access_permissions.dart';
 import '../../bmianalysispage/view/bmi_analysis_apage.dart';
 import '../../bmrcalculation/view/bmrcalculation_page.dart';
 import '../../bodyshapepage/view/body_shape_page.dart';
@@ -41,8 +42,10 @@ class ProfileCompletionNavigation {
 
   static Future<void> skipWizardToHome() async {
     await ProfileCompletionStatus.markIntroSkipped();
+    await Globals.sharedPreferences.setBool('isLoggedIn', true);
     await SessionAuthGate.ensureFreshAccessToken();
     TokenRefreshStarter.startTokenRefreshService();
+    LoggedInAccessPermissions.scheduleAfterAuthHomeLanding();
     Get.offAll(() => const HomeScreen());
   }
 
@@ -158,6 +161,7 @@ class ProfileCompletionNavigation {
     await ProfileCompletionStatus.clearIntroSkipped();
     await Globals.sharedPreferences.setBool('first_time_user', false);
     await Globals.sharedPreferences.setBool('isLoggedIn', true);
+    LoggedInAccessPermissions.scheduleAfterAuthHomeLanding();
     Get.offAll(() => const HomeScreen());
   }
 }

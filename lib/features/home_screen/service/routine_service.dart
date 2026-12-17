@@ -8,6 +8,7 @@ import '../../../app/core/api_end_points/uri_constants.dart';
 import '../../../app/core/config/globals.dart';
 import '../../../app/core/http_client_interface/api_client.dart';
 import '../../../app/core/http_client_interface/models/request_object.dart';
+import '../view/helpers/home_screen_utils.dart';
 import 'routine_day_query.dart';
 
 /// Built-in / basic routines service.
@@ -152,6 +153,7 @@ class RoutineService extends GetxService {
     Map<String, dynamic> routineRow, {
     String? userId,
   }) async {
+    routineRow = HomeScreenUtils.deepCloneJsonMap(routineRow);
     final rid = routineRow['id'] ??
         routineRow['routine_yoga_id'] ??
         routineRow['routine_id'] ??

@@ -121,7 +121,12 @@ Future<void> navigateHomeAndOpenRoutineSelect() async {
     rootNav.pop();
   }
 
-  GoRouter.of(ctx).go(Routes.yogaHome);
+  final router = GoRouter.maybeOf(ctx);
+  if (router != null) {
+    router.go(Routes.yogaHome);
+  } else if (Get.isRegistered<HomeShellController>()) {
+    Get.find<HomeShellController>().openTab(HomeShellController.homeTabIndex);
+  }
 
   await Future<void>.delayed(const Duration(milliseconds: 350));
 

@@ -44,15 +44,8 @@ class YogaBlazePracticeOverlay extends StatelessWidget {
           valueListenable: session.coachVisible,
           builder: (context, visible, _) {
             if (!visible) return const SizedBox.shrink();
-            return Positioned.fill(
-              child: IgnorePointer(
-                child: LowAccuracyCoachOverlay(
-                  poseImage: YogaPoseReferenceImage(
-                    imageUrl: session.imageUrl,
-                    fullScreen: true,
-                  ),
-                ),
-              ),
+            return const Positioned.fill(
+              child: LowAccuracyCoachOverlay(),
             );
           },
         ),

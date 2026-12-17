@@ -98,6 +98,20 @@ abstract final class AskAiDayPrefs {
   static String dayCountLabel(int count) =>
       count == 1 ? '1 day' : '$count days';
 
+  static String scheduleSummary(
+    Map<String, dynamic> item,
+    List<int> resolvedDays,
+  ) {
+    final days = resolvedDays.isNotEmpty
+        ? resolvedDays
+        : fromSuggestion(item);
+    final count = days.isNotEmpty ? days.length : routineDayCount(item, days);
+    if (count <= 0) return 'Weekly schedule from routine';
+    final names =
+        days.isNotEmpty ? formatDayNames(days) : '$count yoga days / week';
+    return '$count-day plan · $names';
+  }
+
   static String formatDayNames(List<int> days) {
     const names = {
       1: 'Mon',
@@ -109,5 +123,24 @@ abstract final class AskAiDayPrefs {
       7: 'Sun',
     };
     return days.map((d) => names[d] ?? '$d').join(', ');
+  }
+
+  /// User-facing line: how many days and which weekdays yoga is scheduled.
+  static String workoutDaysDescription(
+    Map<String, dynamic> item,
+    List<int> resolvedDays,
+  ) {
+    final days = resolvedDays.isNotEmpty
+        ? resolvedDays
+        : fromSuggestion(item);
+    final count =
+        days.isNotEmpty ? days.length : routineDayCount(item, days);
+    if (days.isNotEmpty) {
+      return '${dayCountLabel(days.length)} per week · ${formatDayNames(days)}';
+    }
+    if (count > 0) {
+      return '${dayCountLabel(count)} per week (weekdays load from routine)';
+    }
+    return 'Weekly plan from routine data';
   }
 }

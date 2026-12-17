@@ -2303,9 +2303,7 @@ class _CameraViewState extends State<CameraView>
               if (!visible) return const SizedBox.shrink();
               return Positioned.fill(
                 child: IgnorePointer(
-                  child: LowAccuracyCoachOverlay(
-                    poseImage: _buildPoseReferenceImage(fullScreenCoach: true),
-                  ),
+                  child: const LowAccuracyCoachOverlay(),
                 ),
               );
             },

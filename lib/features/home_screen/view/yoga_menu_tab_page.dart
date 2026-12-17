@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 
 import '../../../app/common/widgets_lib/shared_widgets/feature_safe_body.dart';
+import '../../../app/core/shell/home_shell_controller.dart';
 import '../../../widgets/custom_appbar.dart';
 import '../widgets/dashboard/yoga_section_states.dart';
 import 'helpers/home_screen_theme.dart';
@@ -19,11 +21,24 @@ class YogaMenuTabPage extends StatefulWidget {
 class _YogaMenuTabPageState extends State<YogaMenuTabPage> {
   TodayYogaTabSnapshot? _snapshot;
   bool _loading = true;
+  Worker? _yogaTabReloadWorker;
 
   @override
   void initState() {
     super.initState();
     _reload();
+    if (Get.isRegistered<HomeShellController>()) {
+      final shell = Get.find<HomeShellController>();
+      _yogaTabReloadWorker = ever(shell.yogaTabReloadToken, (_) {
+        if (mounted) _reload();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _yogaTabReloadWorker?.dispose();
+    super.dispose();
   }
 
   Future<void> _reload() async {
@@ -74,21 +89,19 @@ class _YogaMenuTabPageState extends State<YogaMenuTabPage> {
       );
     }
 
-    if (snap.kind == TodayYogaTabKind.restDay) {
-      return const _YogaTabPlaceholderScaffold(
-        child: YogaSectionRestDayState(),
-      );
-    }
-
     final ready = snap;
+    final noWeekdaySession = ready.kind == TodayYogaTabKind.restDay;
     return TodayRoutineDetailPage(
-      key: ValueKey('shell-yoga-${ready.routineId}-${ready.dayKey}'),
+      key: ValueKey(
+        'shell-yoga-${ready.routineId}-${noWeekdaySession ? 'rest' : ready.dayKey}',
+      ),
       routineId: ready.routineId!,
       routineName: ready.routineName ?? 'Routine',
-      dayKey: ready.dayKey!,
+      dayKey: noWeekdaySession ? '' : ready.dayKey!,
       userId: ready.userId,
       routineMetadata: ready.routineMetadata,
       embeddedInShell: true,
+      noWeekdaySession: noWeekdaySession,
     );
   }
 }

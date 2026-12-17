@@ -9,6 +9,9 @@ abstract class StepCounterRepository {
 
   Future<bool> hasPermissions();
 
+  /// Step read in Health Connect / HealthKit (not activity recognition alone).
+  Future<bool> hasHealthStepsReadAccess();
+
   Future<bool> requestPermissions();
 
   Future<void> openHealthPlatformInstall();

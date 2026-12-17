@@ -261,6 +261,10 @@ class RoutineSelectGridTab extends StatelessWidget {
   final bool showCustomManageActions;
   final void Function(YogaRoutine)? onEditRoutine;
   final void Function(YogaRoutine)? onDeleteRoutine;
+  /// When true, grid/list sizes to children (e.g. inside parent [ListView]).
+  final bool shrinkWrap;
+  /// Routine picker shows replace confirm; Ask AI apply flow handles its own.
+  final bool confirmBeforeSelect;
 
   const RoutineSelectGridTab({
     super.key,
@@ -275,6 +279,8 @@ class RoutineSelectGridTab extends StatelessWidget {
     this.showCustomManageActions = false,
     this.onEditRoutine,
     this.onDeleteRoutine,
+    this.shrinkWrap = false,
+    this.confirmBeforeSelect = true,
   });
 
   Widget _customManageIcons(BuildContext context, YogaRoutine r) {
@@ -533,8 +539,11 @@ class RoutineSelectGridTab extends StatelessWidget {
         if (compactListLayout) {
           return ListView.separated(
             primary: false,
+            shrinkWrap: shrinkWrap,
             padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-            physics: const BouncingScrollPhysics(),
+            physics: shrinkWrap
+                ? const NeverScrollableScrollPhysics()
+                : const BouncingScrollPhysics(),
             itemCount: routines.length,
             separatorBuilder: (_, __) => const SizedBox(height: 12),
             itemBuilder: (context, index) {
@@ -568,12 +577,16 @@ class RoutineSelectGridTab extends StatelessWidget {
                     ),
                     onSelect: () async {
                       Feedback.forTap(context);
-                      final ok = await _confirmSelectPopup(
-                        context,
-                        r: r,
-                        accent: accent,
-                      );
-                      if (ok) onSelectPressed(r);
+                      if (confirmBeforeSelect) {
+                        final ok = await _confirmSelectPopup(
+                          context,
+                          r: r,
+                          accent: accent,
+                        );
+                        if (ok) onSelectPressed(r);
+                      } else {
+                        onSelectPressed(r);
+                      }
                     },
                   ),
                 ],
@@ -608,9 +621,12 @@ class RoutineSelectGridTab extends StatelessWidget {
 
             return GridView.builder(
               primary: false,
+              shrinkWrap: shrinkWrap,
               padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
               itemCount: routines.length,
-              physics: const BouncingScrollPhysics(),
+              physics: shrinkWrap
+                  ? const NeverScrollableScrollPhysics()
+                  : const BouncingScrollPhysics(),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: cross,
                 crossAxisSpacing: spacing,
@@ -782,12 +798,16 @@ class RoutineSelectGridTab extends StatelessWidget {
                                     _multicolorSelectBorderColors(accent),
                                 onPressed: () async {
                                   Feedback.forTap(context);
-                                  final ok = await _confirmSelectPopup(
-                                    context,
-                                    r: r,
-                                    accent: accent,
-                                  );
-                                  if (ok) onSelectPressed(r);
+                                  if (confirmBeforeSelect) {
+                                    final ok = await _confirmSelectPopup(
+                                      context,
+                                      r: r,
+                                      accent: accent,
+                                    );
+                                    if (ok) onSelectPressed(r);
+                                  } else {
+                                    onSelectPressed(r);
+                                  }
                                 },
                               ),
                             ],

@@ -29,6 +29,21 @@ class MeditationFacePresenceMonitor {
     useGpu: false,
   );
 
+  /// Serialize camera bind/unbind — avoids CameraX "too many use cases" on fast back.
+  static Future<void> _cameraGate = Future.value();
+
+  static Future<T> _runCameraExclusive<T>(Future<T> Function() action) async {
+    final previous = _cameraGate;
+    final done = Completer<void>();
+    _cameraGate = done.future;
+    await previous;
+    try {
+      return await action();
+    } finally {
+      if (!done.isCompleted) done.complete();
+    }
+  }
+
   final void Function(MeditationFacePresence presence)? onPresenceChanged;
 
   final PoseLandmarkerService _poseService = PoseLandmarkerService();
@@ -37,6 +52,7 @@ class MeditationFacePresenceMonitor {
   CameraDescription? _camera;
   StreamSubscription<PoseLandmarkFrame>? _landmarkSub;
   bool _active = false;
+  int _epoch = 0;
   MeditationFacePresence _presence = MeditationFacePresence.idle;
 
   static const _absentHold = Duration(milliseconds: 2200);
@@ -48,28 +64,46 @@ class MeditationFacePresenceMonitor {
 
   MeditationFacePresence get presence => _presence;
 
-  Future<bool> start() async {
+  bool _isStale(int startEpoch) => startEpoch != _epoch;
+
+  Future<bool> start() {
+    return _runCameraExclusive(() => _startLocked());
+  }
+
+  Future<void> stop() {
+    return _runCameraExclusive(() => _stopLocked());
+  }
+
+  Future<bool> _startLocked() async {
     if (_active) {
       return _presence != MeditationFacePresence.noCameraPermission &&
           _presence != MeditationFacePresence.cameraUnavailable;
     }
 
+    final startEpoch = _epoch;
     _resetTracking();
     _setPresence(MeditationFacePresence.initializing);
 
     final permission = await Permission.camera.request();
+    if (_isStale(startEpoch)) return false;
     if (!permission.isGranted) {
       _setPresence(MeditationFacePresence.noCameraPermission);
       return false;
     }
 
+    CameraController? controller;
     try {
       await _poseService.initialize(_liteModel);
-      await _poseService.start();
+      if (_isStale(startEpoch)) return false;
 
-      _landmarkSub ??= _poseService.landmarkFrames.listen(_onLandmarkFrame);
+      await _poseService.start();
+      if (_isStale(startEpoch)) return false;
+
+      await _landmarkSub?.cancel();
+      _landmarkSub = _poseService.landmarkFrames.listen(_onLandmarkFrame);
 
       final cameras = await availableCameras();
+      if (_isStale(startEpoch)) return false;
       if (cameras.isEmpty) {
         _setPresence(MeditationFacePresence.cameraUnavailable);
         return false;
@@ -80,56 +114,87 @@ class MeditationFacePresenceMonitor {
         orElse: () => cameras.first,
       );
 
-      final controller = CameraController(
+      controller = CameraController(
         _camera!,
-        ResolutionPreset.medium,
+        ResolutionPreset.low,
         enableAudio: false,
         imageFormatGroup: PoseLandmarkerService.preferredImageFormat,
       );
       _controller = controller;
       await controller.initialize();
+      if (_isStale(startEpoch)) {
+        await _disposeController(controller);
+        _controller = null;
+        return false;
+      }
+
       try {
         await controller.setFocusMode(FocusMode.auto);
         await controller.setExposureMode(ExposureMode.auto);
       } catch (_) {}
 
-      _active = true;
       await controller.startImageStream(_onCameraImage);
+      if (_isStale(startEpoch)) {
+        await _disposeController(controller);
+        _controller = null;
+        return false;
+      }
+
+      _active = true;
       return true;
     } catch (e, st) {
       debugPrint('[MeditationPose] start failed: $e\n$st');
-      await stop();
-      _setPresence(MeditationFacePresence.cameraUnavailable);
+      await _disposeController(controller ?? _controller);
+      _controller = null;
+      try {
+        await _poseService.stop();
+      } catch (_) {}
+      if (!_isStale(startEpoch)) {
+        _setPresence(MeditationFacePresence.cameraUnavailable);
+      }
       return false;
     }
   }
 
-  Future<void> stop() async {
+  Future<void> _stopLocked() async {
+    _epoch++;
     _active = false;
     _resetTracking();
+    await _releaseHardware();
+    _setPresence(MeditationFacePresence.idle);
+  }
 
+  Future<void> _releaseHardware() async {
     final controller = _controller;
     _controller = null;
+
     if (controller != null) {
-      try {
-        if (controller.value.isInitialized &&
-            controller.value.isStreamingImages) {
-          await controller.stopImageStream();
-        }
-      } catch (_) {}
-      try {
-        await controller.dispose();
-      } catch (_) {}
+      await _disposeController(controller);
     }
 
-    try {
-      await _poseService.stop();
-      await _poseService.dispose();
-    } catch (_) {}
     _camera = null;
     await _landmarkSub?.cancel();
     _landmarkSub = null;
-    _setPresence(MeditationFacePresence.idle);
+
+    try {
+      await _poseService.stop();
+    } catch (_) {}
+  }
+
+  Future<void> _disposeController(CameraController? controller) async {
+    if (controller == null) return;
+    try {
+      if (controller.value.isInitialized &&
+          controller.value.isStreamingImages) {
+        await controller.stopImageStream();
+      }
+    } catch (_) {}
+    try {
+      await controller.dispose();
+    } catch (_) {}
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
   }
 
   void _resetTracking() {

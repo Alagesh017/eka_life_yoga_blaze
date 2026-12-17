@@ -32,7 +32,7 @@ const _navItems = [
   GlassBottomNavItem(
     icon: Icons.auto_awesome_outlined,
     activeIcon: Icons.auto_awesome_rounded,
-    label: 'Ask AI',
+    label: 'Analyse',
     gradientIcon: true,
   ),
 ];

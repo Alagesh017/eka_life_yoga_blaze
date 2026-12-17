@@ -149,9 +149,12 @@ class HomeController extends GetxController {
   }
 
   void _applyRoutinesData(List<Map<String, dynamic>> data) {
-    state.routines.assignAll(data);
+    final owned = data
+        .map((r) => HomeScreenUtils.deepCloneJsonMap(r))
+        .toList();
+    state.routines.assignAll(owned);
     state.routineById.clear();
-    for (final r in data) {
+    for (final r in owned) {
       final rid =
           r['id'] ?? r['routine_yoga_id'] ?? r['routine_id'] ?? r['routineId'];
       final ridInt = int.tryParse('$rid');
@@ -1419,11 +1422,12 @@ class HomeController extends GetxController {
     required List<int> dayPrefs,
   }) async {
     final sortedDays = HomeScreenUtils.normalizeIsoWeekdayList(dayPrefs);
-    final row = Map<String, dynamic>.from(routineJson);
+    final row = HomeScreenUtils.deepCloneJsonMap(routineJson);
     row['routine_yoga_id'] = routineId;
     row['id'] = routineId;
     row['days_list'] = sortedDays;
     row['daysList'] = sortedDays;
+    row['day_preference'] = 'selected';
 
     state.routineById[routineId] = row;
     final idx = state.routines.indexWhere((r) {

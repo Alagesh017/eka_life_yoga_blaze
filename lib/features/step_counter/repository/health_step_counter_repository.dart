@@ -113,6 +113,9 @@ class HealthStepCounterRepository implements StepCounterRepository {
   Future<bool> hasPermissions() => canTrackSteps();
 
   @override
+  Future<bool> hasHealthStepsReadAccess() => _hasHealthStepsReadAccess();
+
+  @override
   Future<bool> requestPermissions() async {
     await _ensureConfigured();
     if (Platform.isIOS) {

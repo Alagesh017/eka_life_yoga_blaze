@@ -23,6 +23,7 @@ import '../widgets/routine/routine_detail/today_session_hero_card.dart';
 import '../widgets/routine/routine_detail/today_yoga_hub_search.dart';
 import '../widgets/routine/routine_detail/yoga_pose_grid_layout.dart';
 import '../widgets/routine/routine_detail/yoga_pose_grid_shimmer.dart';
+import '../widgets/dashboard/yoga_section_states.dart';
 import 'yoga_detail_page.dart';
 import '../controller/home_controller.dart';
 import '../service/routine_service.dart';
@@ -35,6 +36,7 @@ import '../../../app/common/widgets_lib/shared_widgets/feature_safe_body.dart';
 import '../../../app/core/shell/home_shell_controller.dart';
 import '../../../app/navigation/routes/routes.dart';
 import 'helpers/pose_start_flow_helper.dart';
+import 'helpers/home_screen_utils.dart';
 import 'helpers/routine_today_progress_helper.dart';
 
 class TodayRoutineDetailPage extends StatefulWidget {
@@ -44,6 +46,9 @@ class TodayRoutineDetailPage extends StatefulWidget {
   final String? userId;
   final Map? routineMetadata;
   final bool embeddedInShell;
+  /// When true, today's weekday is not in the routine schedule — show the
+  /// rest-day card in the pose area only (keep app bar and hub chrome).
+  final bool noWeekdaySession;
 
   const TodayRoutineDetailPage({
     super.key,
@@ -53,6 +58,7 @@ class TodayRoutineDetailPage extends StatefulWidget {
     this.userId,
     this.routineMetadata,
     this.embeddedInShell = false,
+    this.noWeekdaySession = false,
   });
 
   @override
@@ -102,6 +108,7 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
         dayKey: widget.dayKey,
         routineMetadata: widget.routineMetadata,
         userId: widget.userId,
+        noWeekdaySession: widget.noWeekdaySession,
       ),
       tag: 'today-detail-${widget.routineId}-${widget.dayKey}',
       permanent: false,
@@ -120,7 +127,11 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
     }
     if (!_hasLoadedOnEnter) {
       _hasLoadedOnEnter = true;
-      c.loadTodayYogas(forceRefresh: true);
+      if (widget.noWeekdaySession) {
+        c.setNoWeekdaySessionIdle();
+      } else {
+        c.loadTodayYogas(forceRefresh: true);
+      }
     }
   }
 
@@ -319,7 +330,9 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
             : null,
       ),
       body: Obx(() {
-        final showFatalError = c.errorMessage.value != null &&
+        final noSessionCard = _showNoSessionThisWeekday();
+        final showFatalError = !noSessionCard &&
+            c.errorMessage.value != null &&
             c.todayYogas.isEmpty &&
             !c.isLoading.value &&
             !c.isRefreshingYogas.value;
@@ -570,6 +583,7 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
         c.isRefreshingYogas.value;
         c.yogaShimmerCount.value;
         final showShimmer = _showYogaShimmer();
+        final noSessionCard = _showNoSessionThisWeekday();
         final tabCount =
             showShimmer ? 1 : c.categoryGroups.length.clamp(1, 999);
         return DefaultTabController(
@@ -582,7 +596,14 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
             _insightCardsRow(context),
             _trackActivityCard(context),
             const TodayYogaPosesSectionHeader(),
-            if (showShimmer)
+            if (noSessionCard)
+              const Expanded(
+                child: SingleChildScrollView(
+                  physics: AlwaysScrollableScrollPhysics(),
+                  child: YogaSectionRestDayState(),
+                ),
+              )
+            else if (showShimmer)
               const SizedBox.shrink()
             else
             TabBar(
@@ -596,6 +617,7 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
                 return Tab(text: categoryName);
               }).toList(),
             ),
+            if (!noSessionCard)
             Expanded(
               child: showShimmer
                   ? RefreshIndicator(
@@ -696,9 +718,26 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
     );
   }
 
-  bool _showYogaShimmer() =>
-      c.isRefreshingYogas.value ||
-      (c.isLoading.value && c.todayYogas.isEmpty);
+  bool _showYogaShimmer() {
+    final refreshing = c.isRefreshingYogas.value;
+    final loading = c.isLoading.value;
+    final empty = c.todayYogas.isEmpty;
+    if (widget.noWeekdaySession) return false;
+    return refreshing || (loading && empty);
+  }
+
+  /// Reads [c] observables first so callers inside [Obx] stay valid for GetX.
+  bool _showNoSessionThisWeekday() {
+    final empty = c.todayYogas.isEmpty;
+    final loading = c.isLoading.value;
+    final refreshing = c.isRefreshingYogas.value;
+    final err = c.errorMessage.value;
+    if (widget.noWeekdaySession) return true;
+    return empty &&
+        !loading &&
+        !refreshing &&
+        (err == null || err == 'No yogas scheduled for today');
+  }
 
   Widget _buildListView(BuildContext context, bool isTestUser) {
     return Obx(() {
@@ -713,6 +752,7 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
           _visiblePoseCount(yogaCount, isPro, freeLimit);
       final showProUpsell = !isPro && yogaCount > freeLimit;
       final showShimmer = _showYogaShimmer();
+      final noSessionCard = _showNoSessionThisWeekday();
 
       return RefreshIndicator(
         onRefresh: () async {
@@ -731,7 +771,9 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
             SliverToBoxAdapter(child: _insightCardsRow(context)),
             SliverToBoxAdapter(child: _trackActivityCard(context)),
             const SliverToBoxAdapter(child: TodayYogaPosesSectionHeader()),
-            if (showShimmer)
+            if (noSessionCard)
+              const SliverToBoxAdapter(child: YogaSectionRestDayState())
+            else if (showShimmer)
               YogaPoseGridShimmerSliver(itemCount: c.yogaShimmerCount.value)
             else
               SliverPadding(
@@ -800,12 +842,14 @@ class _TodayRoutineDetailController extends GetxController {
     required this.dayKey,
     required this.routineMetadata,
     required this.userId,
+    required this.noWeekdaySession,
   });
 
   final int routineId;
   final String dayKey;
   final Map? routineMetadata;
   final String? userId;
+  final bool noWeekdaySession;
 
   final RxList<Map<String, dynamic>> todayYogas = <Map<String, dynamic>>[].obs;
   final RxMap<String, List<Map<String, dynamic>>> categoryGroups =
@@ -842,7 +886,16 @@ class _TodayRoutineDetailController extends GetxController {
     _hydrateFromCachedMetadata();
   }
 
+  void setNoWeekdaySessionIdle() {
+    isLoading.value = false;
+    isRefreshingYogas.value = false;
+    errorMessage.value = null;
+    todayYogas.clear();
+    categoryGroups.clear();
+  }
+
   void _hydrateFromCachedMetadata() {
+    if (noWeekdaySession) return;
     final resolved = RoutineTodayProgressHelper.resolveTodayYogas(
       routine: null,
       fallbackMetadata: routineMetadata,
@@ -850,7 +903,11 @@ class _TodayRoutineDetailController extends GetxController {
     );
     if (resolved.yogas.isEmpty) return;
     categoryGroups.assignAll(resolved.groups);
-    todayYogas.assignAll(resolved.yogas);
+    todayYogas.assignAll(
+      resolved.yogas
+          .map((y) => Map<String, dynamic>.from(y))
+          .toList(),
+    );
     isLoading.value = false;
     errorMessage.value = null;
   }
@@ -864,10 +921,18 @@ class _TodayRoutineDetailController extends GetxController {
       dayKey: dayKey,
     );
     categoryGroups.assignAll(resolved.groups);
-    todayYogas.assignAll(resolved.yogas);
+    todayYogas.assignAll(
+      resolved.yogas
+          .map((y) => Map<String, dynamic>.from(y))
+          .toList(),
+    );
   }
 
   Future<void> loadTodayYogas({bool forceRefresh = false}) async {
+    if (noWeekdaySession) {
+      setNoWeekdaySessionIdle();
+      return;
+    }
     final generation = ++_loadGeneration;
     final hadYogas = todayYogas.isNotEmpty;
     final previousCount = todayYogas.length;
@@ -928,7 +993,7 @@ class _TodayRoutineDetailController extends GetxController {
       if (freshRoutine != null && Get.isRegistered<HomeController>()) {
         try {
           Get.find<HomeController>().state.routineById[routineId] =
-              freshRoutine;
+              HomeScreenUtils.deepCloneJsonMap(freshRoutine);
         } catch (_) {}
       }
 

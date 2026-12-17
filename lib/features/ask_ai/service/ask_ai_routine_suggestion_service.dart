@@ -26,14 +26,19 @@ class AskAiRoutineSuggestionService extends GetxService {
   Future<Map<String, dynamic>?> applyRoutine({
     required int routineId,
     bool updatePreferredDays = true,
+    List<int>? dayList,
   }) async {
+    final payload = <String, dynamic>{
+      'routine_id': routineId,
+      'update_preferred_days': updatePreferredDays,
+    };
+    if (dayList != null && dayList.isNotEmpty) {
+      payload['day_list'] = dayList;
+    }
     final res = await _api.post(
       RequestObject(
         uri: URIConstants.aiRoutineSuggestionsApply,
-        payload: {
-          'routine_id': routineId,
-          'update_preferred_days': updatePreferredDays,
-        },
+        payload: payload,
       ),
       protected: true,
     );

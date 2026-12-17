@@ -51,6 +51,8 @@ class HomeShellController extends GetxController {
   ];
 
   final RxInt currentIndex = 0.obs;
+  /// Increment to force [YogaMenuTabPage] to reload routine/day snapshot.
+  final RxInt yogaTabReloadToken = 0.obs;
   String? lastRoute;
   String? lastSessionKey;
   bool workoutPopupChecked = false;
@@ -130,6 +132,10 @@ class HomeShellController extends GetxController {
   void openTab(int index, {bool force = false}) {
     if (index < 0 || index >= pages.length) return;
     onNavTap(index, force: force);
+  }
+
+  void reloadYogaTab() {
+    yogaTabReloadToken.value++;
   }
 
   Future<void> refreshHomeDashboard() async {

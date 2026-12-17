@@ -54,6 +54,7 @@ dependencies:
   flutter_local_notifications: ^19.5.0
   pedometer_2: 5.0.4
   in_app_update: ^4.2.5
+  sensors_plus: 6.1.1
 
 dev_dependencies:
   flutter_test:
@@ -102,4 +103,6 @@ flutter:
     - assets/audio/CameraView.mp3
     - assets/Meditation/
     - assets/modal/
+    - assets/video/
+    - assets/video/placement.mp4
     - .env

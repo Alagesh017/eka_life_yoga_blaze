@@ -5,7 +5,10 @@ import '../../../../styles/themes/app_colors.dart';
 
 /// Asks how many calendar days the user will follow this routine (7–365).
 /// Returns null if cancelled.
-Future<int?> showRoutineProgramDurationDialog(BuildContext context) async {
+Future<int?> showRoutineProgramDurationDialog(
+  BuildContext context, {
+  String? weeklyScheduleNote,
+}) async {
   const minDays = 7;
   const maxDays = 365;
   var days = 30;
@@ -35,6 +38,30 @@ Future<int?> showRoutineProgramDurationDialog(BuildContext context) async {
                     height: 1.4,
                   ),
                 ),
+                if (weeklyScheduleNote != null &&
+                    weeklyScheduleNote.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryColor.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AppColors.primaryColor.withValues(alpha: 0.22),
+                      ),
+                    ),
+                    child: Text(
+                      weeklyScheduleNote,
+                      style: GoogleFonts.poppins(
+                        fontSize: 12.5,
+                        height: 1.4,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primaryColor,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 20),
                 Text(
                   '$days days',
@@ -83,7 +110,8 @@ Future<int?> showRoutineProgramDurationDialog(BuildContext context) async {
               FilledButton(
                 onPressed: () => Navigator.of(ctx).pop(days),
                 style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primaryColor,
+                  backgroundColor: AppColors.primaryButtonColor,
+                  foregroundColor: AppColors.white,
                 ),
                 child: const Text('Continue'),
               ),

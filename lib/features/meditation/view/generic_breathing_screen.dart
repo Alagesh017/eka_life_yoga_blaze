@@ -61,9 +61,11 @@ class GenericBreathingScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Obx(
       () => PopScope(
-        canPop: true,
-        onPopInvokedWithResult: (didPop, result) {
-          if (didPop) c.stopSession();
+        canPop: false,
+        onPopInvokedWithResult: (didPop, result) async {
+          if (didPop) return;
+          await c.stopSession();
+          if (context.mounted) Navigator.of(context).pop();
         },
         child: Scaffold(
           backgroundColor: HomeScreenTheme.breathingPageBackground(context),
@@ -727,12 +729,27 @@ class _GenericBreathingController extends GetxController {
 
     _backendSessionStarted = false;
 
-    _faceMonitor?.stop();
-    _faceMonitor = MeditationFacePresenceMonitor(
+    await _faceMonitor?.stop();
+    final monitor = MeditationFacePresenceMonitor(
       onPresenceChanged: _onFacePresenceChanged,
     );
-    await _faceMonitor!.start();
-    facePresence.value = _faceMonitor!.presence;
+    _faceMonitor = monitor;
+
+    try {
+      await monitor.start();
+    } catch (_) {
+      if (_faceMonitor == monitor) {
+        facePresence.value = MeditationFacePresence.cameraUnavailable;
+      }
+    }
+
+    // User may have left the screen while the camera was starting.
+    if (!isRunning.value || _faceMonitor != monitor) {
+      await monitor.stop();
+      return;
+    }
+
+    facePresence.value = monitor.presence;
 
     if (_shouldPauseForPresence(facePresence.value)) {
       _pauseForFace(keepRunningState: true);
@@ -802,14 +819,17 @@ class _GenericBreathingController extends GetxController {
     _finalizingSession = true;
     final wasRunning = isRunning.value;
     isRunning.value = false;
+    final monitor = _faceMonitor;
+    _faceMonitor = null;
 
     _phaseTimer?.cancel();
     _phaseTimer = null;
     _sessionTimer?.cancel();
     _sessionTimer = null;
     isPausedForFace.value = false;
-    await _faceMonitor?.stop();
-    _faceMonitor = null;
+    if (monitor != null) {
+      await monitor.stop();
+    }
     facePresence.value = MeditationFacePresence.idle;
     _bgPlayer?.stop();
     _inhalePlayer?.stop();

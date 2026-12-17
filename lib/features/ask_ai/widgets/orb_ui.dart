@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 
+/// One full down-and-up body scan; keep in sync with Ask AI minimum loader time.
+const Duration kAiBodyScanCycleDuration = Duration(seconds: 4);
+
 /// Body-scanning animation: a dot-matrix human figure with a scanner line that
 /// sweeps down and back up. Dots, outline, skeleton joints and a height ruler
 /// light up as the beam passes over them.
@@ -29,8 +32,7 @@ class _AiBodyScanState extends State<AiBodyScan>
   void initState() {
     super.initState();
     _geo = _Geometry(widget.height);
-    // 6s = one pass down + one pass up.
-    _c = AnimationController(vsync: this, duration: const Duration(seconds: 6))
+    _c = AnimationController(vsync: this, duration: kAiBodyScanCycleDuration)
       ..repeat();
   }
 

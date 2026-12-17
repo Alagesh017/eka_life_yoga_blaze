@@ -32,8 +32,10 @@ abstract final class ProfileCompletionStatus {
   }
 
   static bool isProfileIncomplete() {
-    if (isFirstTimeUser()) return true;
-    return !hasCoreVitalsInPrefs();
+    // Server flag is source of truth after login (local prefs may be empty).
+    if (!isFirstTimeUser()) return false;
+    if (hasCoreVitalsInPrefs()) return false;
+    return true;
   }
 
   static bool shouldShowIntroGate() =>

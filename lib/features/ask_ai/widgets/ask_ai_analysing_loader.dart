@@ -33,7 +33,7 @@ class _AskAiAnalyzingLoaderState extends State<AskAiAnalyzingLoader>
   @override
   void initState() {
     super.initState();
-    _loop = AnimationController(vsync: this, duration: const Duration(seconds: 6))
+    _loop = AnimationController(vsync: this, duration: kAiBodyScanCycleDuration)
       ..repeat();
     _intro = AnimationController(
       vsync: this,

@@ -11,8 +11,6 @@ import '../../yoga/camera_view/widgets/accuracy_gauge_widget.dart';
 import 'yoga_blaze_sequence_hold_ring.dart';
 import 'yoga_blaze_status_panel.dart';
 import 'yoga_hold_timer_widget.dart';
-import 'yoga_pose_reference_image.dart';
-
 /// Legacy [CameraView] overlay layout — lightweight widgets (no Syncfusion on gauge).
 class YogaBlazeLiteHud extends StatelessWidget {
   const YogaBlazeLiteHud({
@@ -65,15 +63,8 @@ class YogaBlazeLiteHud extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         if (showCoachImage)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: LowAccuracyCoachOverlay(
-                poseImage: YogaPoseReferenceImage(
-                  imageUrl: imageUrl,
-                  fullScreen: true,
-                ),
-              ),
-            ),
+          const Positioned.fill(
+            child: LowAccuracyCoachOverlay(),
           ),
         Positioned(
           top: 70,
