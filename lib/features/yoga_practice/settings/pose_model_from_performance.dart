@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../../performance/models/camera_performance_level.dart';
 import '../../performance/services/camera_performance_settings.dart';
 
@@ -22,10 +24,11 @@ class PoseModelSelection {
     final level = CameraPerformanceSettings.load();
     final asset = level.blazePoseModelAsset;
     final short = level == CameraPerformanceLevel.low ? 'Blaze lite' : 'Blaze full';
+    final useGpu = !Platform.isAndroid && level != CameraPerformanceLevel.low;
     return PoseModelSelection(
       assetPath: asset,
       shortLabel: short,
-      useGpu: level != CameraPerformanceLevel.low,
+      useGpu: useGpu,
     );
   }
 }

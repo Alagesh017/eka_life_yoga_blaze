@@ -58,6 +58,7 @@ class PoseLandmarkerPlugin :
                 s.success(data.toList())
             }
         }
+        engine.onPipelineIdle = { scheduleFrameDrain() }
         engine.onError = { msg -> android.util.Log.e("PoseLandmarker", msg) }
     }
 
@@ -114,7 +115,7 @@ class PoseLandmarkerPlugin :
             "initialize" -> {
                 val ctx = appContext ?: return result.error("NO_CONTEXT", null, null)
                 val modelPath = call.argument<String>("modelPath")
-                val useGpu = call.argument<Boolean>("useGpu") ?: true
+                val useGpu = call.argument<Boolean>("useGpu") ?: false
                 if (modelPath.isNullOrBlank()) {
                     return result.error("INIT_FAILED", "modelPath required", null)
                 }
@@ -194,6 +195,10 @@ class PoseLandmarkerPlugin :
     }
 
     private fun processFrameOnWorker(args: Map<String, Any?>) {
+        if (engine.isInferenceInFlight) {
+            pendingFrameArgs.set(args)
+            return
+        }
         val format = args["format"] as? String ?: return
         val width = (args["width"] as? Number)?.toInt() ?: 0
         val height = (args["height"] as? Number)?.toInt() ?: 0

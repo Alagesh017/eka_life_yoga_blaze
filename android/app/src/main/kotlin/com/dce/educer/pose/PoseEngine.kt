@@ -41,6 +41,10 @@ class PoseEngine(
 
     var onLandmarks: ((DoubleArray) -> Unit)? = null
     var onError: ((String) -> Unit)? = null
+    var onPipelineIdle: (() -> Unit)? = null
+
+    val isInferenceInFlight: Boolean
+        get() = inFlight
 
     fun initialize(context: Context, modelPath: String, preferGpu: Boolean = true) {
         if (landmarker != null && loadedModelPath == modelPath) return
@@ -50,17 +54,11 @@ class PoseEngine(
         Log.i(TAG, "initialize preferGpu=$preferGpu modelPath=$modelPath")
         val buffer = loadModelFile(modelPath)
             ?: throw IllegalStateException("Pose model file missing: $modelPath")
-        // GPU delegate can hard-crash (SIGSEGV) on some devices; always keep CPU fallback.
-        landmarker = if (preferGpu) {
-            duplicateBuffer(buffer)?.let { gpuBuf ->
-                buildLandmarker(context, gpuBuf, Delegate.GPU).also { gpu ->
-                    if (gpu == null) Log.w(TAG, "GPU PoseLandmarker init failed; trying CPU")
-                }
-            }
-        } else {
-            null
-        } ?: buildLandmarker(context, buffer, Delegate.CPU)
-            ?: throw IllegalStateException("Pose model failed to load (GPU and CPU).")
+        // CPU-only: MediaPipe GPU SIGSEGV-kills the app on many Android phones.
+        @Suppress("UNUSED_PARAMETER")
+        val ignoreGpu = preferGpu
+        landmarker = buildLandmarker(context, buffer, Delegate.CPU)
+            ?: throw IllegalStateException("Pose model failed to load (CPU).")
     }
 
     private fun loadModelFile(path: String): ByteBuffer? {
@@ -110,6 +108,7 @@ class PoseEngine(
                     inFlight = false
                     recycleInFlightBitmap()
                     onError?.invoke(e.message ?: "PoseLandmarker error")
+                    onPipelineIdle?.invoke()
                 }
                 .build()
             PoseLandmarker.createFromOptions(context, options).also {
@@ -151,6 +150,7 @@ class PoseEngine(
             return
         }
         if (inFlight) {
+            emitDroppedFrame(timestampMs)
             if (!bitmap.isRecycled) bitmap.recycle()
             return
         }
@@ -163,14 +163,17 @@ class PoseEngine(
         // Prior LIVE_STREAM frame finished; release its bitmap before submitting the next.
         recycleInFlightBitmap()
         inFlight = true
-        inFlightBitmap = bitmap
+        val forInference = scaleForInference(bitmap)
+        if (forInference !== bitmap && !bitmap.isRecycled) bitmap.recycle()
+        inFlightBitmap = forInference
         try {
-            val mpImage = BitmapImageBuilder(bitmap).build()
+            val mpImage = BitmapImageBuilder(forInference).build()
             landmarker?.detectAsync(mpImage, timestampMs)
         } catch (e: Exception) {
             inFlight = false
             recycleInFlightBitmap()
             onError?.invoke(e.message ?: "detect failed")
+            onPipelineIdle?.invoke()
         }
     }
 
@@ -213,7 +216,19 @@ class PoseEngine(
         } finally {
             // Bitmap must outlive detectAsync; release only after result is consumed.
             recycleInFlightBitmap()
+            onPipelineIdle?.invoke()
         }
+    }
+
+    private fun scaleForInference(bitmap: Bitmap, maxSide: Int = 480): Bitmap {
+        val w = bitmap.width
+        val h = bitmap.height
+        val longSide = maxOf(w, h)
+        if (longSide <= maxSide) return bitmap
+        val scale = maxSide.toFloat() / longSide.toFloat()
+        val nw = (w * scale).toInt().coerceAtLeast(1)
+        val nh = (h * scale).toInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(bitmap, nw, nh, true)
     }
 
     private fun duplicateBuffer(source: ByteBuffer): ByteBuffer? {
