@@ -165,6 +165,8 @@ class AppColors {
   static const Color lightOrange = Color(0xFFFFE8D6);
   static const Color lightblue = Color(0xFFBFCDDE);
   static const Color limeGreen = Color(0xFF36d011);
+  /// Pose landmark dots/lines on yoga camera (greenish-yellow, not flat yellow).
+  static const Color poseOverlayLimeYellow = Color(0xFFC5E835);
   static const Color msgDisabledTextColor = deepIndigo;
   static const Color noPicksColor = Color(0xFF79A3BC);
   static const Color noResultIconColor = Color.fromRGBO(191, 205, 222, 0.25);

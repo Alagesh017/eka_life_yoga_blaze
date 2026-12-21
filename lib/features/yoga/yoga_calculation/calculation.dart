@@ -77,7 +77,10 @@ class Calculation {
   static int _remainingAccuracySkips = skipAccuracies;
   static bool _landmarkPipelineBusy = false;
   static DateTime? _lastLandmarkPipelineAt;
-  static const Duration _landmarkMinInterval = Duration(milliseconds: 110);
+  static const Duration _landmarkMinInterval = Duration(milliseconds: 66);
+  static const Duration _bodyHoldDuration = Duration(milliseconds: 450);
+  static YogaAngleInput? _lastBodyInput;
+  static DateTime? _lastBodyInputAt;
 
   // Controller instance - lazy initialization
   static CalculationController? _controllerInstance;
@@ -238,6 +241,8 @@ class Calculation {
     frameAccuracies.clear();
     _remainingAccuracySkips = skipAccuracies;
     skipValidFrames = _defaultSkipValidFrames;
+    _lastBodyInput = null;
+    _lastBodyInputAt = null;
 
     if (wasPreloaded && savedCode.isNotEmpty) {
       dartLogicCode = savedCode;
@@ -319,12 +324,12 @@ class Calculation {
     String exerciseTitle, {
     int? yogaCodeId,
     bool bodyMissing = false,
+    bool allowBriefBodyHold = false,
   }) async {
     final now = DateTime.now();
     if (_landmarkPipelineBusy) return;
     if (_lastLandmarkPipelineAt != null &&
-        now.difference(_lastLandmarkPipelineAt!) <
-            const Duration(milliseconds: 33)) {
+        now.difference(_lastLandmarkPipelineAt!) < _landmarkMinInterval) {
       return;
     }
     _landmarkPipelineBusy = true;
@@ -333,31 +338,42 @@ class Calculation {
     try {
       if (isAccuracyPaused) return;
 
+      var effective = input;
       if (bodyMissing) {
-        accuracy = 0;
-        _clearAnnotation();
-        validFrameCount = 0;
-        if (timer.isRunning) timer.stop();
-        return;
+        if (allowBriefBodyHold &&
+            _lastBodyInput != null &&
+            _lastBodyInputAt != null &&
+            now.difference(_lastBodyInputAt!) < _bodyHoldDuration) {
+          effective = _lastBodyInput!;
+        } else {
+          accuracy = 0;
+          _clearAnnotation();
+          validFrameCount = 0;
+          if (timer.isRunning) timer.stop();
+          return;
+        }
+      } else {
+        _lastBodyInput = input;
+        _lastBodyInputAt = now;
       }
 
-      elbowShoulderHipLeftAngle = input.elbowShoulderHipLeft;
-      elbowShoulderHipRightAngle = input.elbowShoulderHipRight;
-      shoulderElbowHipLeftAngle = input.shoulderElbowHipLeft;
-      shoulderElbowHipRightAngle = input.shoulderElbowHipRight;
-      hipKneeAnkleLeftAngle = input.hipKneeAnkleLeft;
-      hipKneeAnkleRightAngle = input.hipKneeAnkleRight;
-      shoulderHipElbowLeftAngle = input.shoulderHipElbowLeft;
-      shoulderHipElbowRightAngle = input.shoulderHipElbowRight;
-      shoulderHipKneeLeftAngle = input.shoulderHipKneeLeft;
-      shoulderHipKneeRightAngle = input.shoulderHipKneeRight;
-      elbowShoulderWristLeftAngle = input.elbowShoulderWristLeft;
-      elbowShoulderWristRightAngle = input.elbowShoulderWristRight;
-      shoulderHipShoulderAngle = input.shoulderHipShoulder;
-      shoulderElbowWristLeftAngle = input.shoulderElbowWristLeft;
-      shoulderElbowWristRightAngle = input.shoulderElbowWristRight;
-      angleBetweenHands = input.angleBetweenHands;
-      angleBetweenLegs = input.angleBetweenLegs;
+      elbowShoulderHipLeftAngle = effective.elbowShoulderHipLeft;
+      elbowShoulderHipRightAngle = effective.elbowShoulderHipRight;
+      shoulderElbowHipLeftAngle = effective.shoulderElbowHipLeft;
+      shoulderElbowHipRightAngle = effective.shoulderElbowHipRight;
+      hipKneeAnkleLeftAngle = effective.hipKneeAnkleLeft;
+      hipKneeAnkleRightAngle = effective.hipKneeAnkleRight;
+      shoulderHipElbowLeftAngle = effective.shoulderHipElbowLeft;
+      shoulderHipElbowRightAngle = effective.shoulderHipElbowRight;
+      shoulderHipKneeLeftAngle = effective.shoulderHipKneeLeft;
+      shoulderHipKneeRightAngle = effective.shoulderHipKneeRight;
+      elbowShoulderWristLeftAngle = effective.elbowShoulderWristLeft;
+      elbowShoulderWristRightAngle = effective.elbowShoulderWristRight;
+      shoulderHipShoulderAngle = effective.shoulderHipShoulder;
+      shoulderElbowWristLeftAngle = effective.shoulderElbowWristLeft;
+      shoulderElbowWristRightAngle = effective.shoulderElbowWristRight;
+      angleBetweenHands = effective.angleBetweenHands;
+      angleBetweenLegs = effective.angleBetweenLegs;
 
       validFrameCount++;
       if (validFrameCount <= skipValidFrames) return;
@@ -394,9 +410,9 @@ class Calculation {
           shoulderElbowWristRightAngle: shoulderElbowWristRightAngle,
           angleBetweenHands: angleBetweenHands,
           angleBetweenLegs: angleBetweenLegs,
-          areBothHandsAboveNose: input.areBothHandsAboveNose,
-          isAnyHandAboveNose: input.isAnyHandAboveNose,
-          isAnyLegAboveNose: input.isAnyLegAboveNose,
+          areBothHandsAboveNose: effective.areBothHandsAboveNose,
+          isAnyHandAboveNose: effective.isAnyHandAboveNose,
+          isAnyLegAboveNose: effective.isAnyLegAboveNose,
         );
         await _applyEvalResult(result);
       } catch (e, st) {

@@ -29,7 +29,8 @@ class PoseLandmarkPainter extends CustomPainter {
     final list = landmarks.value;
     if (list.isEmpty || size.isEmpty) return;
 
-    final scale = math.max(size.width / imageAspect, size.height / 1.0);
+    // Match [BoxFit.cover] used by [YogaBlazeCameraPreview].
+    final scale = math.max(size.width / imageAspect, size.height);
     final dw = imageAspect * scale;
     final dh = scale;
     final dx = (size.width - dw) / 2;

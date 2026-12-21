@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../../app/core/config/product_ui_config.dart';
+import '../../../../../app/core/config/yoga_test_mode.dart';
 import '../../../../../styles/themes/app_colors.dart';
 import '../../../view/helpers/home_screen_theme.dart';
 import '../../../view/helpers/routine_today_progress_helper.dart';
@@ -433,11 +434,12 @@ class _SearchResultRow extends StatelessWidget {
     final status = _statusLabel(progress, isTestUser);
     final statusColor = _statusColor(context, progress, isTestUser);
     final accent = HomeScreenTheme.detailPrimary(context);
-    final available = ProductUiConfig.planGatedContentAvailable(
-      yoga['is_available'] as bool? ??
-          yoga['yoga_detail']?['is_available'] as bool? ??
-          true,
-    );
+    final available = YogaTestMode.enabled ||
+        ProductUiConfig.planGatedContentAvailable(
+          yoga['is_available'] as bool? ??
+              yoga['yoga_detail']?['is_available'] as bool? ??
+              true,
+        );
 
     final action = _actionSpec(progress, isTestUser, available);
 
@@ -540,10 +542,17 @@ class _SearchResultRow extends StatelessWidget {
     bool isTestUser,
     bool available,
   ) {
-    if (!available) {
+    final envTest = YogaTestMode.enabled;
+    if (!available && !envTest) {
       return const _ActionSpec(label: 'Locked', enabled: false);
     }
-    if (isTestUser) {
+    if (isTestUser || envTest) {
+      if (p.isFullyDone) {
+        return const _ActionSpec(label: 'Redo', enabled: true);
+      }
+      if (p.partialContinueExhausted || p.hasAnyProgress) {
+        return const _ActionSpec(label: 'Continue', enabled: true);
+      }
       return const _ActionSpec(label: 'Start', enabled: true);
     }
     if (p.isFullyDone) {

@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 
 import '../../../../app/common/utils/timezone_utils.dart';
 import '../../../../app/core/config/globals.dart';
+import '../../../../app/core/config/yoga_test_mode.dart';
 import '../../../yoga/camera_view/services/routine_progress_service.dart';
 import 'pose_start_flow_helper.dart';
 /// Fetches today's records then runs [PoseStartFlowHelper] (5 continue tries / day).
@@ -13,7 +14,7 @@ abstract final class YogaPoseRoutineStartGuard {
     required Map<String, dynamic> scheduledPose,
   }) async {
     final isTest = Globals.sharedPreferences.getBool('is_test_user') ?? false;
-    if (isTest) return true;
+    if (isTest || YogaTestMode.enabled) return true;
 
     final userId = Globals.sharedPreferences.getString('user_id') ?? '';
     if (userId.isEmpty) return true;

@@ -81,24 +81,25 @@ class HomeStartTodayYogaOpener {
 
   static String? _dayKeyForToday(HomeController controller, int routineId) {
     final todayIso = DateTime.now().weekday;
+    final routine = controller.getRoutineById(routineId);
+
+    if (routine != null) {
+      final fromRoutine = controller.dayKeyForWeekday(routine, todayIso);
+      if (fromRoutine != null) return fromRoutine;
+    }
+
     final fromSchedule = controller.dayKeyFromIsoWithSchedule(todayIso);
     if (fromSchedule != null) return fromSchedule;
-    final routine = controller.getRoutineById(routineId);
-    if (routine == null) return null;
-    return controller.dayKeyForWeekday(routine, todayIso);
-  }
 
-  static Future<void> _refreshRoutineScheduleFromApi() async {
-    if (!Get.isRegistered<HomeController>()) return;
-    final controller = Get.find<HomeController>();
-    final uid = controller.state.userId.value.isNotEmpty
-        ? controller.state.userId.value
-        : (_readUserId() ?? '');
-    if (uid.isNotEmpty) {
-      await controller.fetchRoutinesForUser(uid);
-    } else {
-      await controller.fetchRoutines();
+    if (routine != null) {
+      final selectedIso = controller.state.selectedDay.value;
+      if (selectedIso >= 1 && selectedIso <= 7) {
+        final fromChip = controller.dayKeyForWeekday(routine, selectedIso);
+        if (fromChip != null) return fromChip;
+      }
+      return controller.firstNonEmptyDayKey(routine);
     }
+    return null;
   }
 
   static Future<TodayYogaTabSnapshot> resolveForShellTab() async {
@@ -106,45 +107,49 @@ class HomeStartTodayYogaOpener {
       return TodayYogaTabSnapshot.noRoutine;
     }
     final controller = Get.find<HomeController>();
+
+    await controller.ensureSelectedRoutineReady(awaitRefresh: false);
     controller.resetToCurrentDay();
 
-    var selectedRoutineId = _readSelectedRoutineId();
-    if (selectedRoutineId == null || selectedRoutineId <= 0) {
+    final selectedRoutineId = _readSelectedRoutineId() ??
+        controller.state.selectedRoutineId.value;
+    if (selectedRoutineId <= 0) {
       return TodayYogaTabSnapshot.noRoutine;
-    }
-
-    var mappedDayKey = _dayKeyForToday(controller, selectedRoutineId);
-    if (mappedDayKey == null) {
-      var routine = controller.getRoutineById(selectedRoutineId);
-      if (routine == null) {
-        await _refreshRoutineScheduleFromApi();
-        routine = controller.getRoutineById(selectedRoutineId);
-        mappedDayKey = _dayKeyForToday(controller, selectedRoutineId);
-      }
-      if (mappedDayKey == null) {
-        final selectedRoutineName =
-            Globals.sharedPreferences.getString('selectedRoutineName');
-        return TodayYogaTabSnapshot.noSessionToday(
-          routineId: selectedRoutineId,
-          routineName: selectedRoutineName ?? 'Routine',
-          userId: _readUserId(),
-          routineMetadata: routine?['yoga_metadata'] as Map?,
-        );
-      }
     }
 
     var routine = controller.getRoutineById(selectedRoutineId);
     if (routine == null) {
-      await _refreshRoutineScheduleFromApi();
+      await controller.ensureSelectedRoutineReady(awaitRefresh: true);
       routine = controller.getRoutineById(selectedRoutineId);
     }
 
+    var mappedDayKey = _dayKeyForToday(controller, selectedRoutineId);
+    if (mappedDayKey == null && routine != null) {
+      mappedDayKey = controller.firstNonEmptyDayKey(routine);
+    }
+
+    if (mappedDayKey == null) {
+      final selectedRoutineName =
+          Globals.sharedPreferences.getString('selectedRoutineName') ??
+              controller.state.selectedRoutineName.value;
+      return TodayYogaTabSnapshot.noSessionToday(
+        routineId: selectedRoutineId,
+        routineName: selectedRoutineName.isNotEmpty
+            ? selectedRoutineName
+            : 'Routine',
+        userId: _readUserId(),
+        routineMetadata: routine?['yoga_metadata'] as Map?,
+      );
+    }
+
     final selectedRoutineName =
-        Globals.sharedPreferences.getString('selectedRoutineName');
+        Globals.sharedPreferences.getString('selectedRoutineName') ??
+            controller.state.selectedRoutineName.value;
 
     return TodayYogaTabSnapshot.ready(
       routineId: selectedRoutineId,
-      routineName: selectedRoutineName ?? 'Routine',
+      routineName:
+          selectedRoutineName.isNotEmpty ? selectedRoutineName : 'Routine',
       dayKey: mappedDayKey,
       userId: _readUserId(),
       routineMetadata: routine?['yoga_metadata'] as Map?,
@@ -198,7 +203,9 @@ class HomeStartTodayYogaOpener {
       selectedRoutineName: snap.routineName,
       userId: snap.userId,
       isLoadingRoutineSchedule: () => false,
-      refreshRoutineScheduleFromApi: _refreshRoutineScheduleFromApi,
+      refreshRoutineScheduleFromApi: () async {
+        await controller.ensureSelectedRoutineReady(awaitRefresh: true);
+      },
     );
   }
 }

@@ -239,10 +239,11 @@ class _PoseModelCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+  final asset = level.blazePoseModelAsset;
+  final modelName = asset.split('/').last;
   final lite = level == CameraPerformanceLevel.low;
-  final modelName =
-      lite ? 'pose_landmarker_lite.task' : 'pose_landmarker_full.task';
-  final modelLabel = lite ? 'Lite (faster)' : 'Full (higher accuracy)';
+  final modelLabel =
+      lite ? 'Lite (low only)' : 'Full (medium & high)';
 
   return Container(
     padding: const EdgeInsets.all(14),

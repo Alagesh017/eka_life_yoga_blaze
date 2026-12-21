@@ -22,6 +22,7 @@ Future<void> runBackendYogaFromLandmarks({
       exerciseTitle,
       yogaCodeId: yogaCodeId,
       bodyMissing: true,
+      allowBriefBodyHold: true,
     );
   }
 
@@ -51,6 +52,7 @@ Future<void> runBackendYogaFromLandmarks({
       exerciseTitle,
       yogaCodeId: yogaCodeId,
       bodyMissing: true,
+      allowBriefBodyHold: true,
     );
   }
 

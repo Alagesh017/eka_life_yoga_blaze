@@ -1,4 +1,5 @@
 import '../../../../app/common/utils/timezone_utils.dart';
+import '../../../../app/core/config/yoga_test_mode.dart';
 import '../../../../app/core/config/env_config.dart';
 import '../../../../app/core/config/globals.dart';
 
@@ -252,6 +253,7 @@ class RoutineTodayProgressHelper {
   }
 
   static bool isPartialContinueExhausted(int routineId, int? yogaId) {
+    if (YogaTestMode.enabled) return false;
     return partialContinueAttemptsUsed(routineId, yogaId) >=
         maxPartialContinueAttempts();
   }
@@ -260,6 +262,7 @@ class RoutineTodayProgressHelper {
     int routineId,
     int? yogaId,
   ) async {
+    if (YogaTestMode.enabled) return;
     if (yogaId == null) return;
     final prefs = Globals.sharedPreferences;
     final countKey = partialContinueCountPrefsKey(routineId, yogaId);

@@ -10,7 +10,6 @@ import '../../../widgets/safe_area/profile_flow_body.dart';
 import '../controller/body_shape_controller.dart';
 import '../../profile_completion/navigation/profile_completion_navigation.dart';
 import '../../profile_completion/profile_completion_progress.dart';
-import '../../profile_completion/profile_completion_status.dart';
 import '../widgets/body_shape_carousel.dart';
 import '../widgets/body_shape_page_dots.dart';
 import '../widgets/body_shape_selection_footer.dart';
@@ -83,11 +82,6 @@ class BodyShapePage extends GetView<BodyShapeController> {
               SafeArea(
                 top: false,
                 child: NextButton(
-                    onSkip: ProfileCompletionStatus.isProfileIncomplete()
-                        ? () async {
-                            await ProfileCompletionNavigation.skipWizardToHome();
-                          }
-                        : null,
                     onNext: () async {
                       final val = controller.selectedShape.value;
                       if (val == null || val.isEmpty) {

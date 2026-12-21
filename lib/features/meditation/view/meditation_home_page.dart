@@ -13,8 +13,11 @@ import '../../../widgets/common_widgets/exit_confirmation_dialog.dart';
 import '../../../widgets/custom_appbar.dart';
 import '../../subscription/controller/subscription_controller.dart';
 import '../controller/meditation_home_controller.dart';
-import '../widgets/meditation_technique_grid_card.dart';
+import '../data/meditation_programs.dart';
+import '../model/meditation_technique_entry.dart';
+import '../widgets/meditation_explore_program_card.dart';
 import '../widgets/meditation_weekly_dashboard.dart';
+import 'meditation_program_techniques_page.dart';
 import '../../../app/navigation/routes/routes.dart';
 import 'package:go_router/go_router.dart';
 
@@ -29,11 +32,8 @@ class _MeditationHomePageState extends State<MeditationHomePage> {
   late final MeditationHomeController _homeController =
       Get.find<MeditationHomeController>();
 
-  static const int _initialTechniqueCount = 4;
-  bool _showAllTechniques = false;
-
-  static final List<_MeditationEntry> _entries = [
-    const _MeditationEntry(
+  static final List<MeditationTechniqueEntry> _entries = [
+    const MeditationTechniqueEntry(
       featureKey: 'deep_belly_breathing',
       title: 'Deep Belly Breathing',
       subtitle: 'Diaphragmatic',
@@ -69,7 +69,7 @@ class _MeditationHomePageState extends State<MeditationHomePage> {
         ],
       ),
     ),
-    const _MeditationEntry(
+    const MeditationTechniqueEntry(
       featureKey: 'box_breathing',
       title: 'Box Breathing',
       subtitle: '4-4-4-4',
@@ -122,7 +122,7 @@ class _MeditationHomePageState extends State<MeditationHomePage> {
         ],
       ),
     ),
-    const _MeditationEntry(
+    const MeditationTechniqueEntry(
       featureKey: 'alternate_nostril_breathing',
       title: 'Alternate Nostril Breathing',
       subtitle: 'Nadi Shodhana',
@@ -159,7 +159,7 @@ class _MeditationHomePageState extends State<MeditationHomePage> {
         ],
       ),
     ),
-    const _MeditationEntry(
+    const MeditationTechniqueEntry(
       featureKey: '4_7_8_breathing',
       title: '4-7-8 Breathing',
       subtitle: 'Relaxing breath',
@@ -204,7 +204,7 @@ class _MeditationHomePageState extends State<MeditationHomePage> {
         ],
       ),
     ),
-    const _MeditationEntry(
+    const MeditationTechniqueEntry(
       featureKey: 'lions_breath',
       title: "Lion's Breath",
       subtitle: 'Simhasana',
@@ -241,7 +241,7 @@ class _MeditationHomePageState extends State<MeditationHomePage> {
         ],
       ),
     ),
-    const _MeditationEntry(
+    const MeditationTechniqueEntry(
       featureKey: 'pursed_lip_breathing',
       title: 'Pursed Lip Breathing',
       subtitle: 'Controlled breath',
@@ -278,7 +278,7 @@ class _MeditationHomePageState extends State<MeditationHomePage> {
         ],
       ),
     ),
-    const _MeditationEntry(
+    const MeditationTechniqueEntry(
       featureKey: 'balloon_breathing',
       title: 'Balloon Breathing',
       subtitle: "Kids' Favourite 🎈",
@@ -315,7 +315,7 @@ class _MeditationHomePageState extends State<MeditationHomePage> {
         ],
       ),
     ),
-    const _MeditationEntry(
+    const MeditationTechniqueEntry(
       featureKey: 'bumblebee_breath',
       title: 'Bumblebee Breath',
       subtitle: 'Bhramari',
@@ -354,11 +354,11 @@ class _MeditationHomePageState extends State<MeditationHomePage> {
     ),
   ];
 
-  bool _isUnlocked(_MeditationEntry entry) {
+  bool _isUnlocked(MeditationTechniqueEntry entry) {
     return _homeController.isFeatureUnlocked(entry.featureKey);
   }
 
-  void _onCardTap(_MeditationEntry entry) {
+  void _onCardTap(MeditationTechniqueEntry entry) {
     if (Get.isRegistered<SubscriptionController>() &&
         SubscriptionController.to.isMeditationFeaturesLoading.value) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -508,7 +508,7 @@ class _MeditationHomePageState extends State<MeditationHomePage> {
                   ),
                 ),
                 const SizedBox(height: 22),
-                _buildTechniquesSection(context),
+                _buildExplorePrograms(context),
               ],
             ),
           ),
@@ -559,7 +559,28 @@ class _MeditationHomePageState extends State<MeditationHomePage> {
     );
   }
 
-  Widget _buildTechniquesSection(BuildContext context) {
+  List<MeditationTechniqueEntry> _entriesForProgram(MeditationProgram program) {
+    final keys = program.featureKeys.toSet();
+    return _entries.where((e) => keys.contains(e.featureKey)).toList();
+  }
+
+  void _openProgram(MeditationProgram program) {
+    final list = _entriesForProgram(program);
+    if (list.isEmpty) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MeditationProgramTechniquesPage(
+          programTitle: program.title,
+          entries: list,
+          isUnlocked: _isUnlocked,
+          onEntryTap: _onCardTap,
+        ),
+      ),
+    ).then((_) => _homeController.loadWeeklyReport());
+  }
+
+  Widget _buildExplorePrograms(BuildContext context) {
     if (!Get.isRegistered<SubscriptionController>()) {
       return const Padding(
         padding: EdgeInsets.all(32),
@@ -581,36 +602,33 @@ class _MeditationHomePageState extends State<MeditationHomePage> {
         );
       }
 
-      final visibleCount = _showAllTechniques
-          ? _entries.length
-          : _initialTechniqueCount.clamp(0, _entries.length);
-      final visible = _entries.take(visibleCount).toList();
-      final hiddenCount = _entries.length - visibleCount;
-      final rowCount = (visible.length / 2).ceil();
-      const aspectRatio = 0.78;
-      final gridH = rowCount * ((MediaQuery.sizeOf(context).width - 52) / 2 / aspectRatio) +
-          (rowCount - 1) * 12;
+      const aspectRatio = 1.12;
+      final cardW = (MediaQuery.sizeOf(context).width - 52) / 2;
+      final cardH = cardW / aspectRatio;
+      final gridH = cardH * 2 + 14;
 
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Techniques',
+            'Explore Programs',
             style: GoogleFonts.poppins(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
               color: HomeScreenTheme.headingText(context),
             ),
           ),
           const SizedBox(height: 4),
           Text(
-            'Tap a card to start — locked items need Pro',
+            'Curated breathwork collections for mind and body',
             style: GoogleFonts.poppins(
-              fontSize: 11,
+              fontSize: 12,
+              height: 1.35,
+              fontWeight: FontWeight.w400,
               color: HomeScreenTheme.mutedText(context),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           SizedBox(
             height: gridH,
             child: GridView.builder(
@@ -621,83 +639,26 @@ class _MeditationHomePageState extends State<MeditationHomePage> {
                 mainAxisSpacing: 12,
                 childAspectRatio: aspectRatio,
               ),
-              itemCount: visible.length,
+              itemCount: MeditationPrograms.all.length,
               itemBuilder: (context, index) {
-                final e = visible[index];
-                return MeditationTechniqueGridCard(
-                  title: e.title,
-                  subtitle: e.subtitle,
-                  thumbnailPath: e.thumbnailPath,
-                  accentColor: e.color,
-                  isUnlocked: _isUnlocked(e),
-                  onTap: () => _onCardTap(e),
+                final program = MeditationPrograms.all[index];
+                final sessions = program.sessionCount;
+                return MeditationExploreProgramCard(
+                  title: program.title,
+                  subtitle: program.subtitle,
+                  description: program.description,
+                  sessionLabel:
+                      '$sessions session${sessions == 1 ? '' : 's'}',
+                  baseColor: program.baseColor,
+                  accentColor: program.accentColor,
+                  icon: program.icon,
+                  onTap: () => _openProgram(program),
                 );
               },
             ),
           ),
-          if (!_showAllTechniques && hiddenCount > 0) ...[
-            const SizedBox(height: 8),
-            Center(
-              child: TextButton.icon(
-                onPressed: () =>
-                    setState(() => _showAllTechniques = true),
-                icon: Icon(
-                  Icons.expand_more_rounded,
-                  color: HomeScreenTheme.detailPrimary(context),
-                ),
-                label: Text(
-                  'Show $hiddenCount more',
-                  style: GoogleFonts.poppins(
-                    fontWeight: FontWeight.w600,
-                    color: HomeScreenTheme.detailPrimary(context),
-                  ),
-                ),
-              ),
-            ),
-          ] else if (_showAllTechniques && _entries.length > _initialTechniqueCount) ...[
-            const SizedBox(height: 4),
-            Center(
-              child: TextButton.icon(
-                onPressed: () =>
-                    setState(() => _showAllTechniques = false),
-                icon: Icon(
-                  Icons.expand_less_rounded,
-                  color: HomeScreenTheme.mutedText(context),
-                ),
-                label: Text(
-                  'Show less',
-                  style: GoogleFonts.poppins(
-                    fontWeight: FontWeight.w600,
-                    color: HomeScreenTheme.mutedText(context),
-                  ),
-                ),
-              ),
-            ),
-          ],
         ],
       );
     });
   }
-}
-
-// ── Data class ────────────────────────────────────────────────────────────────
-
-class _MeditationEntry {
-  final String featureKey;
-  final String title;
-  final String subtitle;
-  final String description;
-  final Color color;
-  final String thumbnailPath;
-  final BreathingConfig config;
-
-  const _MeditationEntry({
-    required this.featureKey,
-    required this.title,
-    required this.subtitle,
-    required this.description,
-    required this.color,
-    required this.thumbnailPath,
-    required this.config,
-  });
 }

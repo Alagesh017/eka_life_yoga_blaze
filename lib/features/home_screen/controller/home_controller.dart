@@ -1328,10 +1328,95 @@ class HomeController extends GetxController {
 
   // ------------- Selected routine display hydration -------------
 
+  /// Ensures [state.routineById] + [state.selectedDaysList] are ready for the
+  /// yoga tab (prefs snapshot first, then network if needed).
+  Future<void> ensureSelectedRoutineReady({bool awaitRefresh = false}) async {
+    await loadUserFromPrefs();
+    await _loadSelectedRoutineIdFromPrefs();
+    _mergeSelectedRoutineSnapshotFromPrefs();
+    await refreshUserDayPrefs();
+
+    final rid = state.selectedRoutineId.value;
+    if (rid <= 0) return;
+
+    if (state.routineById[rid] == null || awaitRefresh) {
+      final uid = state.userId.value;
+      if (uid.isNotEmpty) {
+        await fetchRoutinesForUser(uid, awaitRefresh: awaitRefresh);
+      } else {
+        await fetchRoutines(awaitRefresh: awaitRefresh);
+      }
+    }
+
+    _mergeSelectedRoutineSnapshotFromPrefs();
+    await _refreshRoutineScheduleForSelected();
+  }
+
+  void _mergeSelectedRoutineSnapshotFromPrefs() {
+    var rid = state.selectedRoutineId.value;
+    if (rid <= 0) {
+      rid = Globals.sharedPreferences.getInt('selected_routine') ??
+          Globals.sharedPreferences.getInt('selectedRoutineId') ??
+          Globals.sharedPreferences.getInt('selected_routine_id') ??
+          0;
+      if (rid > 0) {
+        state.selectedRoutineId.value = rid;
+      }
+    }
+    if (rid <= 0) return;
+    if (state.routineById[rid] != null) return;
+
+    final jsonStr =
+        Globals.sharedPreferences.getString('selectedRoutineJson');
+    if (jsonStr == null || jsonStr.isEmpty) return;
+
+    try {
+      final decoded = jsonDecode(jsonStr);
+      if (decoded is! Map) return;
+      final map = HomeScreenUtils.deepCloneJsonMap(
+        Map<String, dynamic>.from(decoded),
+      );
+      final rawId = map['routine_yoga_id'] ?? map['id'] ?? map['routine_id'];
+      final id = rawId is int ? rawId : int.tryParse('$rawId');
+      if (id != null && id != rid) return;
+
+      map['routine_yoga_id'] = rid;
+      map['id'] = rid;
+      state.routineById[rid] = map;
+
+      final exists = state.routines.any((r) {
+        final raw = r['routine_yoga_id'] ?? r['id'] ?? r['routine_id'];
+        final other = raw is int ? raw : int.tryParse('$raw');
+        return other == rid;
+      });
+      if (!exists) {
+        state.routines.add(map);
+      }
+    } catch (e) {
+      debugPrint('HomeController: selectedRoutineJson merge failed: $e');
+    }
+  }
+
+  /// First [yoga_metadata] slot that has at least one pose.
+  String? firstNonEmptyDayKey(Map<String, dynamic> routine) {
+    final meta = routine['yoga_metadata'];
+    if (meta is! Map) return null;
+    final normalized = <String, dynamic>{};
+    meta.forEach((k, v) => normalized[_normalizeDayKey('$k')] = v);
+    final count = _countMetaSlots(normalized);
+    for (var i = 1; i <= count; i++) {
+      final key = _normalizeDayKey('day $i');
+      final raw = normalized[key];
+      if (raw is List && raw.isNotEmpty) return 'day $i';
+    }
+    return null;
+  }
+
   Future<void> _hydrateSelectedRoutineDisplay() async {
     state.loadingPrefs.value = true;
 
     try {
+      _mergeSelectedRoutineSnapshotFromPrefs();
       // Name/level from prefs JSON if present
       String? name = Globals.sharedPreferences.getString('selectedRoutineName');
       String? level =

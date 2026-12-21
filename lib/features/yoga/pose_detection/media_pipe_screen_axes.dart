@@ -8,7 +8,7 @@ import '../painter/coordinates_translator.dart';
 import 'pose_image_rotation.dart';
 
 const int kPoseScreenAxisCount = 33;
-const double kMlKitConfidenceThreshold = 0.65;
+const double kMlKitConfidenceThreshold = 0.55;
 
 double mediaPipeLandmarkConfidence(mp.PoseLandmark lm) =>
     math.max(lm.visibility, lm.presence);

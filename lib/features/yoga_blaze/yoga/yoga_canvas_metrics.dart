@@ -17,17 +17,19 @@ abstract final class YogaCanvasMetrics {
     PosePainter.lastCanvasSize = size;
   }
 
-  /// Letterboxed preview in [previewStage]; accuracy still uses full [fullScreen].
+  /// Preview stage matches legacy [PosePainter] — angles and overlay share this canvas.
   static void updateBlaze({
     required Size fullScreen,
     required Size previewStage,
   }) {
-    if (fullScreen.width > 0 && fullScreen.height > 0) {
-      accuracyCanvasSize = fullScreen;
-      PosePainter.lastCanvasSize = fullScreen;
-    }
     if (previewStage.width > 0 && previewStage.height > 0) {
       canvasSize = previewStage;
+      accuracyCanvasSize = previewStage;
+      PosePainter.lastCanvasSize = previewStage;
+    } else if (fullScreen.width > 0 && fullScreen.height > 0) {
+      canvasSize = fullScreen;
+      accuracyCanvasSize = fullScreen;
+      PosePainter.lastCanvasSize = fullScreen;
     }
   }
 }

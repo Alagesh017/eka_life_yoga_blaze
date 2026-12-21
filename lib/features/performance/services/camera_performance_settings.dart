@@ -20,9 +20,14 @@ class CameraPerformanceSettings {
 
   static int get mlFrameStride => load().mlFrameStride;
 
+  static int get poseDetectionTargetFps => load().poseDetectionTargetFps;
+
+  static Duration get poseDetectionMinInterval =>
+      load().poseDetectionMinInterval;
+
   static int get mlWarmupFrameCount => load().mlWarmupFrameCount;
 
-  static Duration get overlayMinInterval => load().overlayMinInterval;
+  static double get overlaySmoothAlpha => load().overlaySmoothAlpha;
 
   static String get blazePoseModelAsset => load().blazePoseModelAsset;
 

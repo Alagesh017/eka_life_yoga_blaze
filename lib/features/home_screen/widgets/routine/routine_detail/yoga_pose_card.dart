@@ -22,6 +22,8 @@ class YogaPoseCard extends StatelessWidget {
   final String actionLabel;
   final bool isPartialProgress;
   final bool isBlockedIncomplete;
+  /// Env test mode: keep normal badges but allow Start/Redo on every pose.
+  final bool allowRepeatStart;
 
   const YogaPoseCard({
     super.key,
@@ -40,6 +42,7 @@ class YogaPoseCard extends StatelessWidget {
     this.actionLabel = 'Start',
     this.isPartialProgress = false,
     this.isBlockedIncomplete = false,
+    this.allowRepeatStart = false,
   });
 
   String _statusLabel(bool effCompleted, bool effPartial, bool effBlocked) {
@@ -53,14 +56,19 @@ class YogaPoseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = HomeScreenTheme.detailPrimary(context);
-    final contentAvailable =
-        ProductUiConfig.planGatedContentAvailable(isAvailable);
+    final contentAvailable = allowRepeatStart
+        ? true
+        : ProductUiConfig.planGatedContentAvailable(isAvailable);
     final isDark = HomeScreenTheme.isDark(context);
 
     final effCompleted = isTestUser ? false : isCompleted;
     final effBlocked = isTestUser ? false : isBlockedIncomplete;
     final effPartial = isTestUser ? false : isPartialProgress;
-    final effLabel = isTestUser ? 'Start' : actionLabel;
+    final effLabel = isTestUser
+        ? 'Start'
+        : (allowRepeatStart && isCompleted)
+            ? 'Redo'
+            : actionLabel;
 
     final percent = effCompleted
         ? (timePercent > 0 ? timePercent : 100)
@@ -72,7 +80,8 @@ class YogaPoseCard extends StatelessWidget {
         effCompleted ? AppColors.green600 : AppColors.orange;
     final percentLabel = percent.clamp(0, 100);
     final status = _statusLabel(effCompleted, effPartial, effBlocked);
-    final canTap = isTestUser
+    final unrestricted = isTestUser || allowRepeatStart;
+    final canTap = unrestricted
         ? onStart != null && contentAvailable
         : onStart != null &&
             contentAvailable &&
@@ -179,6 +188,7 @@ class YogaPoseCard extends StatelessWidget {
                   accent: accent,
                   label: effLabel,
                   isBlocked: effBlocked,
+                  allowRepeatStart: allowRepeatStart,
                   onPressed: canTap ? onStart : null,
                 ),
               ),
@@ -242,6 +252,7 @@ class _CompactAction extends StatelessWidget {
     required this.accent,
     required this.label,
     required this.isBlocked,
+    this.allowRepeatStart = false,
     this.onPressed,
   });
 
@@ -251,6 +262,7 @@ class _CompactAction extends StatelessWidget {
   final Color accent;
   final String label;
   final bool isBlocked;
+  final bool allowRepeatStart;
   final VoidCallback? onPressed;
 
   @override
@@ -258,7 +270,7 @@ class _CompactAction extends StatelessWidget {
     final contentAvailable =
         ProductUiConfig.planGatedContentAvailable(isAvailable);
 
-    if (isCompleted) {
+    if (isCompleted && !allowRepeatStart) {
       return _miniButton(
         context,
         label: 'Done',
@@ -268,7 +280,7 @@ class _CompactAction extends StatelessWidget {
         bg: AppColors.green600,
       );
     }
-    if (!contentAvailable) {
+    if (!contentAvailable && !allowRepeatStart) {
       return _miniButton(
         context,
         label: 'Lock',
@@ -278,7 +290,7 @@ class _CompactAction extends StatelessWidget {
         bg: Colors.transparent,
       );
     }
-    if (isBlocked) {
+    if (isBlocked && !allowRepeatStart) {
       return _miniButton(
         context,
         label: 'Done',
@@ -290,7 +302,7 @@ class _CompactAction extends StatelessWidget {
     }
 
     final isContinue = label == 'Continue';
-    final isStart = label == 'Start';
+    final isStart = label == 'Start' || label == 'Redo';
     final filled = isContinue || isStart;
     return _miniButton(
       context,

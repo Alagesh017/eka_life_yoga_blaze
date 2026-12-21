@@ -30,6 +30,7 @@ import '../service/routine_service.dart';
 import '../service/routine_day_query.dart';
 import '../../yoga/camera_view/services/routine_progress_service.dart';
 import '../../../app/core/config/env_config.dart';
+import '../../../app/core/config/yoga_test_mode.dart';
 import '../../subscription/controller/subscription_controller.dart';
 import '../../subscription/view/subscription_plan_screen.dart';
 import '../../../app/common/widgets_lib/shared_widgets/feature_safe_body.dart';
@@ -98,6 +99,9 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
     }
     context.go(Routes.yogaHome);
   }
+
+  bool _isServerTestUser() =>
+      Globals.sharedPreferences.getBool('is_test_user') ?? false;
 
   @override
   void initState() {
@@ -233,14 +237,12 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
           yoga['yoga_detail']?['is_available'] as bool? ??
           true,
     );
-    if (!yogaAvailable) {
+    if (!YogaTestMode.enabled && !yogaAvailable) {
       pushSubscriptionPlans(context);
       return;
     }
 
-    final isTestUser =
-        Globals.sharedPreferences.getBool('is_test_user') ?? false;
-    if (isTestUser) {
+    if (_isServerTestUser()) {
       await _openYogaDetailPage(context, yoga);
       return;
     }
@@ -248,6 +250,7 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
     final yogaId = yoga['yoga_id'] as int?;
     final accuracy =
         yogaId != null ? c.accuracyByYoga[yogaId] : null;
+
     final allowed = await PoseStartFlowHelper.ensureCanStartPose(
       context: context,
       routineId: widget.routineId,
@@ -304,8 +307,7 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
 
   @override
   Widget build(BuildContext context) {
-    final isTestUser =
-        Globals.sharedPreferences.getBool('is_test_user') ?? false;
+    final isTestUser = _isServerTestUser();
     // Keep Scaffold outside Obx so FAB Hero is not duplicated during reactive rebuilds.
     return PopScope(
       canPop: false,
@@ -482,6 +484,7 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
     );
     final blocked = progress.partialContinueExhausted;
     final partial = progress.hasAnyProgress && !isCompleted && !blocked;
+    final envTest = YogaTestMode.enabled;
 
     return YogaPoseCard(
       key: keyPrefix != null ? ValueKey('$keyPrefix-$yogaId-$yogaName') : null,
@@ -490,16 +493,13 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
       seconds: seconds,
       isCompleted: isCompleted,
       isTestUser: isTestUser,
-      onStart: !yogaAvailable
-          ? null
-          : isTestUser
-              ? () => _startYoga(context, yoga)
-              : (isCompleted || blocked)
-                  ? null
-                  : () => _startYoga(context, yoga),
+      allowRepeatStart: envTest,
+      onStart: (envTest || yogaAvailable)
+          ? () => _startYoga(context, yoga)
+          : null,
       imageUrl: imageUrl,
       accuracy: accuracy,
-      isAvailable: yogaAvailable,
+      isAvailable: envTest || yogaAvailable,
       achievedSecondsTotal: progress.achievedSecondsTotal,
       requiredSecondsTotal: progress.requiredSecondsTotal,
       timePercent: progress.timePercent.round(),
@@ -510,6 +510,7 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
   }
 
   int _maxAvailablePoses(int listLength, bool isPro, int freeLimit) {
+    if (YogaTestMode.enabled) return listLength;
     return isPro ? listLength : listLength.clamp(0, freeLimit);
   }
 
@@ -710,7 +711,6 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
                 }).toList(),
               ),
             ),
-            SizedBox(height: _listBottomGap(context)),
           ],
         ),
       );
@@ -748,9 +748,11 @@ class _TodayRoutineDetailPageState extends State<TodayRoutineDetailPage>
       final yogaCount = c.todayYogas.length;
       final isPro = SubscriptionController.hasFeature('yoga');
       const freeLimit = 3;
-      final visibleCount =
-          _visiblePoseCount(yogaCount, isPro, freeLimit);
-      final showProUpsell = !isPro && yogaCount > freeLimit;
+      final envTest = YogaTestMode.enabled;
+      final visibleCount = envTest
+          ? yogaCount
+          : _visiblePoseCount(yogaCount, isPro, freeLimit);
+      final showProUpsell = !envTest && !isPro && yogaCount > freeLimit;
       final showShimmer = _showYogaShimmer();
       final noSessionCard = _showNoSessionThisWeekday();
 
@@ -1157,6 +1159,12 @@ class _TodayRoutineDetailController extends GetxController {
   }
 
   YogaSessionPlan sessionPlanForPose(Map<String, dynamic>? tappedPose) {
+    if (YogaTestMode.enabled && tappedPose != null) {
+      return YogaSessionPlan.redoFromPose(
+        scheduledPoses: todayYogas.toList(),
+        tappedPose: tappedPose,
+      );
+    }
     return RoutineTodayProgressHelper.buildYogaSessionPlan(
       scheduledPoses: todayYogas.toList(),
       recordYogas: todayProgressRecords.toList(),

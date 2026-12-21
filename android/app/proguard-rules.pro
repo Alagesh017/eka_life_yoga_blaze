@@ -28,7 +28,11 @@
 # Google Flogger: MediaPipe Graph.<clinit> uses FluentLogger.forEnclosingClass() which walks the
 # stack (StackBasedCallerFinder). R8 renamed FluentLogger -> B3.d → "no caller found on the stack".
 # https://github.com/google-ai-edge/mediapipe/issues/6138
+-keepnames class com.google.common.flogger.** { *; }
 -keep class com.google.common.flogger.** { *; }
+-keep class com.google.common.flogger.backend.** { *; }
+-keep class com.google.common.flogger.parser.** { *; }
+-keep class com.google.common.flogger.util.** { *; }
 -keepattributes SourceFile,LineNumberTable,EnclosingMethod,InnerClasses
 -keepclasseswithmembernames class * { native <methods>; }
 -dontwarn com.google.mediapipe.proto.CalculatorProfileProto$CalculatorProfile

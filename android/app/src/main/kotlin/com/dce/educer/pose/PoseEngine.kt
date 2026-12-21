@@ -12,7 +12,11 @@ import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarkerResult
 import java.io.File
 import java.nio.ByteBuffer
 
-class PoseEngine {
+class PoseEngine(
+    private val mainHandler: android.os.Handler = android.os.Handler(
+        android.os.Looper.getMainLooper(),
+    ),
+) {
     private var landmarker: PoseLandmarker? = null
     private var loadedModelPath: String? = null
 
@@ -31,6 +35,10 @@ class PoseEngine {
     @Volatile
     private var submittedTimestampMs = -1L
 
+    /** Kept alive until LIVE_STREAM result callback (detectAsync is asynchronous). */
+    @Volatile
+    private var inFlightBitmap: Bitmap? = null
+
     var onLandmarks: ((DoubleArray) -> Unit)? = null
     var onError: ((String) -> Unit)? = null
 
@@ -42,13 +50,17 @@ class PoseEngine {
         Log.i(TAG, "initialize preferGpu=$preferGpu modelPath=$modelPath")
         val buffer = loadModelFile(modelPath)
             ?: throw IllegalStateException("Pose model file missing: $modelPath")
+        // GPU delegate can hard-crash (SIGSEGV) on some devices; always keep CPU fallback.
         landmarker = if (preferGpu) {
-            buildLandmarker(context, buffer, Delegate.GPU).also { gpu ->
-                if (gpu == null) Log.w(TAG, "GPU PoseLandmarker init failed; trying CPU")
-            } ?: buildLandmarker(context, buffer, Delegate.CPU)
+            duplicateBuffer(buffer)?.let { gpuBuf ->
+                buildLandmarker(context, gpuBuf, Delegate.GPU).also { gpu ->
+                    if (gpu == null) Log.w(TAG, "GPU PoseLandmarker init failed; trying CPU")
+                }
+            }
         } else {
-            buildLandmarker(context, buffer, Delegate.CPU)
-        } ?: throw IllegalStateException("Pose model failed to load (GPU and CPU).")
+            null
+        } ?: buildLandmarker(context, buffer, Delegate.CPU)
+            ?: throw IllegalStateException("Pose model failed to load (GPU and CPU).")
     }
 
     private fun loadModelFile(path: String): ByteBuffer? {
@@ -86,12 +98,17 @@ class PoseEngine {
                 .setBaseOptions(base)
                 .setRunningMode(RunningMode.LIVE_STREAM)
                 .setNumPoses(1)
-                .setMinPoseDetectionConfidence(0.5f)
-                .setMinPosePresenceConfidence(0.5f)
-                .setMinTrackingConfidence(0.5f)
-                .setResultListener { result, _ -> handleResult(result) }
+                .setMinPoseDetectionConfidence(0.55f)
+                .setMinPosePresenceConfidence(0.55f)
+                .setMinTrackingConfidence(0.65f)
+                .setResultListener { result, _ ->
+                    val ts = submittedTimestampMs
+                    // Result listener thread is unspecified; parse on main, recycle bitmap after.
+                    mainHandler.post { deliverResult(result, ts) }
+                }
                 .setErrorListener { e ->
                     inFlight = false
+                    recycleInFlightBitmap()
                     onError?.invoke(e.message ?: "PoseLandmarker error")
                 }
                 .build()
@@ -116,13 +133,23 @@ class PoseEngine {
 
     fun dispose() {
         running = false
+        recycleInFlightBitmap()
         landmarker?.close()
         landmarker = null
         loadedModelPath = null
     }
 
+    private fun recycleInFlightBitmap() {
+        val bmp = inFlightBitmap
+        inFlightBitmap = null
+        if (bmp != null && !bmp.isRecycled) bmp.recycle()
+    }
+
     fun detect(bitmap: Bitmap, timestampMs: Long) {
-        if (!running || landmarker == null) return
+        if (!running || landmarker == null) {
+            if (!bitmap.isRecycled) bitmap.recycle()
+            return
+        }
         if (inFlight) {
             if (!bitmap.isRecycled) bitmap.recycle()
             return
@@ -133,39 +160,74 @@ class PoseEngine {
         }
         lastTimestampMs = timestampMs
         submittedTimestampMs = timestampMs
+        // Prior LIVE_STREAM frame finished; release its bitmap before submitting the next.
+        recycleInFlightBitmap()
         inFlight = true
+        inFlightBitmap = bitmap
         try {
             val mpImage = BitmapImageBuilder(bitmap).build()
             landmarker?.detectAsync(mpImage, timestampMs)
         } catch (e: Exception) {
             inFlight = false
+            recycleInFlightBitmap()
             onError?.invoke(e.message ?: "detect failed")
-        } finally {
-            if (!bitmap.isRecycled) bitmap.recycle()
         }
     }
 
-    private fun handleResult(result: PoseLandmarkerResult) {
-        inFlight = false
+    fun emitDroppedFrame(timestampMs: Long) {
         if (!running) return
-        val poses = result.landmarks()
-        val ts = submittedTimestampMs.toDouble()
-        if (poses.isEmpty() || poses[0].isEmpty()) {
-            onLandmarks?.invoke(doubleArrayOf(ts))
-            return
+        onLandmarks?.invoke(doubleArrayOf(timestampMs.toDouble()))
+    }
+
+    private fun emitEmpty(timestampMs: Long) = emitDroppedFrame(timestampMs)
+
+    private fun deliverResult(result: PoseLandmarkerResult, timestampMs: Long) {
+        try {
+            inFlight = false
+            if (!running) {
+                recycleInFlightBitmap()
+                return
+            }
+            val poses = result.landmarks()
+            val ts = timestampMs.toDouble().takeIf { it > 0 }
+                ?: submittedTimestampMs.toDouble()
+            if (poses.isEmpty() || poses[0].isEmpty()) {
+                onLandmarks?.invoke(doubleArrayOf(ts))
+                return
+            }
+            val pose = poses[0]
+            val out = DoubleArray(1 + pose.size * 5)
+            out[0] = ts
+            var i = 1
+            for (lm in pose) {
+                out[i++] = lm.x().toDouble()
+                out[i++] = lm.y().toDouble()
+                out[i++] = lm.z().toDouble()
+                out[i++] = lm.visibility().orElse(0f).toDouble()
+                out[i++] = lm.presence().orElse(0f).toDouble()
+            }
+            onLandmarks?.invoke(out)
+        } catch (t: Throwable) {
+            Log.e(TAG, "deliverResult failed", t)
+            onError?.invoke(t.message ?: "Pose result error")
+        } finally {
+            // Bitmap must outlive detectAsync; release only after result is consumed.
+            recycleInFlightBitmap()
         }
-        val pose = poses[0]
-        val out = DoubleArray(1 + pose.size * 5)
-        out[0] = ts
-        var i = 1
-        for (lm in pose) {
-            out[i++] = lm.x().toDouble()
-            out[i++] = lm.y().toDouble()
-            out[i++] = lm.z().toDouble()
-            out[i++] = lm.visibility().orElse(0f).toDouble()
-            out[i++] = lm.presence().orElse(0f).toDouble()
+    }
+
+    private fun duplicateBuffer(source: ByteBuffer): ByteBuffer? {
+        return try {
+            source.rewind()
+            val dup = ByteBuffer.allocateDirect(source.remaining())
+            dup.put(source)
+            dup.rewind()
+            source.rewind()
+            dup
+        } catch (e: Exception) {
+            Log.w(TAG, "duplicateBuffer failed", e)
+            null
         }
-        onLandmarks?.invoke(out)
     }
 
     companion object {

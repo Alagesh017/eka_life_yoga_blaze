@@ -17,4 +17,12 @@ class EnvConfig {
     if (parsed == null || parsed < 1) return 5;
     return parsed.clamp(1, 50);
   }
+
+  /// When true, ignore [yogaPoseRetryAttempts] and per-day incomplete locks.
+  static bool get yogaTestMode => _envFlag('YOGA_TEST_MODE');
+
+  static bool _envFlag(String key) {
+    final v = (dotenv.env[key] ?? '').trim().toLowerCase();
+    return v == 'true' || v == '1' || v == 'yes';
+  }
 }

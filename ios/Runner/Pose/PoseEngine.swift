@@ -127,10 +127,12 @@ final class PoseEngine: NSObject {
     let canRun = running && landmarker != nil
     if canRun && inFlight {
       stateLock.unlock()
+      emitDroppedFrame(timestampMs: timestampMs)
       return
     }
     if canRun && timestampMs <= lastTimestampMs {
       stateLock.unlock()
+      emitDroppedFrame(timestampMs: timestampMs)
       return
     }
     if canRun {
@@ -154,10 +156,14 @@ final class PoseEngine: NSObject {
     }
   }
 
-  private func handleResult(_ result: PoseLandmarkerResult) {
+  private func emitDroppedFrame(timestampMs: Int64) {
+    onLandmarks?([Double(timestampMs)])
+  }
+
+  private func handleResult(_ result: PoseLandmarkerResult, timestampMs: Int) {
     stateLock.lock()
     let shouldEmit = running
-    let ts = Double(submittedTimestampMs)
+    let ts = Double(timestampMs > 0 ? timestampMs : submittedTimestampMs)
     stateLock.unlock()
 
     guard shouldEmit else { return }
@@ -199,6 +205,6 @@ extension PoseEngine: PoseLandmarkerLiveStreamDelegate {
       return
     }
     guard let result else { return }
-    handleResult(result)
+    handleResult(result, timestampInMilliseconds: timestampInMilliseconds)
   }
 }

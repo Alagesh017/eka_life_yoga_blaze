@@ -40,15 +40,29 @@ enum CameraPerformanceLevel {
     }
   }
 
-  /// Process every Nth camera frame for pose detection.
+  /// Target pose inference rate (Blaze camera uses [poseDetectionMinInterval]).
+  int get poseDetectionTargetFps {
+    switch (this) {
+      case CameraPerformanceLevel.low:
+        return 10;
+      case CameraPerformanceLevel.medium:
+      case CameraPerformanceLevel.high:
+        return 15;
+    }
+  }
+
+  Duration get poseDetectionMinInterval =>
+      Duration(microseconds: 1000000 ~/ poseDetectionTargetFps);
+
+  /// Legacy stride for [CameraView] (approximate; Blaze uses time-based cap).
   int get mlFrameStride {
     switch (this) {
       case CameraPerformanceLevel.low:
-        return 8;
+        return 4;
       case CameraPerformanceLevel.medium:
-        return 5;
-      case CameraPerformanceLevel.high:
         return 3;
+      case CameraPerformanceLevel.high:
+        return 2;
     }
   }
 
@@ -56,27 +70,27 @@ enum CameraPerformanceLevel {
   int get mlWarmupFrameCount {
     switch (this) {
       case CameraPerformanceLevel.low:
-        return 6;
-      case CameraPerformanceLevel.medium:
         return 4;
-      case CameraPerformanceLevel.high:
+      case CameraPerformanceLevel.medium:
         return 3;
+      case CameraPerformanceLevel.high:
+        return 2;
     }
   }
 
-  /// Minimum time between skeleton repaints.
-  Duration get overlayMinInterval {
+  /// Per-frame lerp toward latest pose (higher = snappier overlay on low devices).
+  double get overlaySmoothAlpha {
     switch (this) {
       case CameraPerformanceLevel.low:
-        return const Duration(milliseconds: 140);
+        return 0.62;
       case CameraPerformanceLevel.medium:
-        return const Duration(milliseconds: 100);
+        return 0.58;
       case CameraPerformanceLevel.high:
-        return const Duration(milliseconds: 66);
+        return 0.52;
     }
   }
 
-  bool get preferAccuratePoseModel => this == CameraPerformanceLevel.high;
+  bool get preferAccuratePoseModel => this != CameraPerformanceLevel.low;
 
   /// MediaPipe BlazePose model bundled in [assets/modal].
   String get blazePoseModelAsset {

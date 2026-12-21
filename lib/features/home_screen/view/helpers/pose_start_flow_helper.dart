@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/core/config/yoga_test_mode.dart';
 import '../../widgets/dialogs/partial_resume_dialog.dart';
 import 'routine_today_progress_helper.dart';
 
@@ -14,6 +15,8 @@ class PoseStartFlowHelper {
     required List<Map<String, dynamic>> recordYogas,
     double? accuracyOverride,
   }) async {
+    if (YogaTestMode.enabled) return true;
+
     final summary = RoutineTodayProgressHelper.summarizePoseDayProgress(
       scheduledPose: scheduledPose,
       recordYogas: recordYogas,

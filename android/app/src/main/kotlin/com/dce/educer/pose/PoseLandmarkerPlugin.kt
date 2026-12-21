@@ -18,6 +18,8 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.PluginRegistry
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 class PoseLandmarkerPlugin :
     FlutterPlugin,
@@ -37,6 +39,9 @@ class PoseLandmarkerPlugin :
     private var eventChannel: EventChannel? = null
     private var sink: EventChannel.EventSink? = null
     private var pendingPermission: MethodChannel.Result? = null
+
+    private val pendingFrameArgs = AtomicReference<Map<String, Any?>?>(null)
+    private val frameWorkerActive = AtomicBoolean(false)
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         appContext = binding.applicationContext
@@ -117,20 +122,20 @@ class PoseLandmarkerPlugin :
                     "PoseLandmarker",
                     "initialize request modelPath=$modelPath useGpu=$useGpu",
                 )
-                worker.execute {
+                // MediaPipe Graph static init uses Flogger stack inspection; must not run on a
+                // background thread in R8 release builds (see proguard-rules.pro).
+                main.post {
                     try {
                         engine.initialize(ctx, modelPath, useGpu)
                         android.util.Log.i("PoseLandmarker", "initialize success")
-                        main.post { result.success(null) }
-                    } catch (e: Exception) {
-                        android.util.Log.e("PoseLandmarker", "initialize failed", e)
-                        main.post {
-                            result.error(
-                                "INIT_FAILED",
-                                e.message ?: "Could not load pose model. Rebuild the app.",
-                                e.javaClass.simpleName,
-                            )
-                        }
+                        result.success(null)
+                    } catch (t: Throwable) {
+                        android.util.Log.e("PoseLandmarker", "initialize failed", t)
+                        result.error(
+                            "INIT_FAILED",
+                            t.message ?: "Could not load pose model. Rebuild the app.",
+                            t.javaClass.simpleName,
+                        )
                     }
                 }
             }
@@ -151,45 +156,9 @@ class PoseLandmarkerPlugin :
                     result.success(null)
                     return
                 }
-                val format = args["format"] as? String ?: run {
-                    result.success(null)
-                    return
-                }
-                val width = (args["width"] as? Number)?.toInt() ?: 0
-                val height = (args["height"] as? Number)?.toInt() ?: 0
-                val rotation = (args["rotation"] as? Number)?.toInt() ?: 0
-                val ts = (args["timestampMs"] as? Number)?.toLong()
-                    ?: SystemClock.uptimeMillis()
-                worker.execute {
-                    try {
-                        val bitmap = when (format) {
-                            "bgra" -> {
-                                val bytes = byteArrayFromPlatform(args["bgra"]) ?: return@execute
-                                CameraImageConverter.bgraToBitmap(width, height, bytes, rotation)
-                            }
-                            "yuv420" -> {
-                                val y = byteArrayFromPlatform(args["y"]) ?: return@execute
-                                val u = byteArrayFromPlatform(args["u"]) ?: return@execute
-                                val v = byteArrayFromPlatform(args["v"]) ?: return@execute
-                                CameraImageConverter.yuv420ToBitmap(
-                                    width, height,
-                                    y, u, v,
-                                    (args["yRowStride"] as? Number)?.toInt() ?: width,
-                                    (args["uRowStride"] as? Number)?.toInt() ?: width / 2,
-                                    (args["vRowStride"] as? Number)?.toInt() ?: width / 2,
-                                    (args["yPixelStride"] as? Number)?.toInt() ?: 1,
-                                    (args["uPixelStride"] as? Number)?.toInt() ?: 1,
-                                    (args["vPixelStride"] as? Number)?.toInt() ?: 1,
-                                    rotation,
-                                )
-                            }
-                            else -> return@execute
-                        }
-                        engine.detect(bitmap, ts)
-                    } catch (e: Exception) {
-                        android.util.Log.w("PoseLandmarker", "frame: ${e.message}")
-                    }
-                }
+                @Suppress("UNCHECKED_CAST")
+                pendingFrameArgs.set(args as Map<String, Any?>)
+                scheduleFrameDrain()
                 result.success(null)
             }
             else -> result.notImplemented()
@@ -207,6 +176,67 @@ class PoseLandmarkerPlugin :
         )
         pendingPermission = null
         return true
+    }
+
+    private fun scheduleFrameDrain() {
+        if (!frameWorkerActive.compareAndSet(false, true)) return
+        worker.execute {
+            try {
+                while (true) {
+                    val args = pendingFrameArgs.getAndSet(null) ?: break
+                    processFrameOnWorker(args)
+                }
+            } finally {
+                frameWorkerActive.set(false)
+                if (pendingFrameArgs.get() != null) scheduleFrameDrain()
+            }
+        }
+    }
+
+    private fun processFrameOnWorker(args: Map<String, Any?>) {
+        val format = args["format"] as? String ?: return
+        val width = (args["width"] as? Number)?.toInt() ?: 0
+        val height = (args["height"] as? Number)?.toInt() ?: 0
+        val rotation = (args["rotation"] as? Number)?.toInt() ?: 0
+        val ts = (args["timestampMs"] as? Number)?.toLong()
+            ?: SystemClock.uptimeMillis()
+        try {
+            val bitmap = when (format) {
+                "bgra" -> {
+                    val bytes = byteArrayFromPlatform(args["bgra"])
+                    if (bytes == null) {
+                        engine.emitDroppedFrame(ts)
+                        return
+                    }
+                    CameraImageConverter.bgraToBitmap(width, height, bytes, rotation)
+                }
+                "yuv420" -> {
+                    val y = byteArrayFromPlatform(args["y"])
+                    val u = byteArrayFromPlatform(args["u"])
+                    val v = byteArrayFromPlatform(args["v"])
+                    if (y == null || u == null || v == null) {
+                        engine.emitDroppedFrame(ts)
+                        return
+                    }
+                    CameraImageConverter.yuv420ToBitmap(
+                        width, height,
+                        y, u, v,
+                        (args["yRowStride"] as? Number)?.toInt() ?: width,
+                        (args["uRowStride"] as? Number)?.toInt() ?: width / 2,
+                        (args["vRowStride"] as? Number)?.toInt() ?: width / 2,
+                        (args["yPixelStride"] as? Number)?.toInt() ?: 1,
+                        (args["uPixelStride"] as? Number)?.toInt() ?: 1,
+                        (args["vPixelStride"] as? Number)?.toInt() ?: 1,
+                        rotation,
+                    )
+                }
+                else -> return
+            }
+            engine.detect(bitmap, ts)
+        } catch (t: Throwable) {
+            android.util.Log.e("PoseLandmarker", "frame failed", t)
+            engine.emitDroppedFrame(ts)
+        }
     }
 
     companion object {

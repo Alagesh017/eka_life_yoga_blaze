@@ -16,6 +16,7 @@ import '../pose/pose_landmark_painter.dart';
 import '../camera/yoga_blaze_camera_bootstrap.dart';
 import '../camera/yoga_blaze_camera_ops.dart';
 import '../camera/yoga_blaze_camera_preview.dart';
+import '../yoga/pose_landmark_stabilizer.dart';
 import '../session/yoga_blaze_activity_logger.dart';
 import '../session/yoga_blaze_routine_progress.dart';
 import '../session/yoga_blaze_session_advance.dart';
@@ -317,6 +318,8 @@ class _BlazeCameraLayerState extends State<_BlazeCameraLayer>
   String? _error;
   bool _ingestFrames = true;
   bool _pausedForLifecycle = false;
+  final _landmarkStabilizer = PoseLandmarkStabilizer();
+  double _previewAspect = 3 / 4;
 
   @override
   void initState() {
@@ -367,10 +370,15 @@ class _BlazeCameraLayerState extends State<_BlazeCameraLayer>
 
   void _onLandmarks(PoseLandmarkFrame frame) {
     if (_tearingDown || !mounted) return;
-    _landmarks.value = frame.landmarks;
+    final stable = _landmarkStabilizer.process(frame);
+    _landmarks.value = stable;
+    final pipelineFrame = PoseLandmarkFrame(
+      timestampMs: frame.timestampMs,
+      landmarks: stable,
+    );
     unawaited(
       runBackendYogaFromLandmarks(
-        landmarkFrame: frame,
+        landmarkFrame: pipelineFrame,
         exerciseTitle: widget.title,
         yogaCodeId: widget.yogaCodeId,
       ).then((_) {
@@ -415,6 +423,8 @@ class _BlazeCameraLayerState extends State<_BlazeCameraLayer>
         return;
       }
       _ingestFrames = true;
+      _landmarkStabilizer.reset();
+      _previewAspect = _previewContentAspect(opened.controller);
       setState(() {
         _handle = opened;
         _pipelineReady = true;
@@ -474,6 +484,22 @@ class _BlazeCameraLayerState extends State<_BlazeCameraLayer>
     }
   }
 
+  double _previewContentAspect(CameraController controller) {
+    final ps = controller.value.previewSize;
+    if (ps != null && ps.width > 0 && ps.height > 0) {
+      final landscape = controller.value.deviceOrientation ==
+              DeviceOrientation.landscapeLeft ||
+          controller.value.deviceOrientation ==
+              DeviceOrientation.landscapeRight;
+      final w = landscape ? ps.width : ps.height;
+      final h = landscape ? ps.height : ps.width;
+      if (h > 0) return w / h;
+    }
+    final ar = controller.value.aspectRatio;
+    if (ar.isFinite && ar > 0) return ar;
+    return 3 / 4;
+  }
+
   Future<void> toggleCamera() async {
     if (_switchingCamera || _starting) return;
     setState(() => _switchingCamera = true);
@@ -529,6 +555,7 @@ class _BlazeCameraLayerState extends State<_BlazeCameraLayer>
       await _mpService.stop();
       await _mpService.dispose();
     }());
+    _landmarkStabilizer.reset();
     _landmarks.dispose();
     super.dispose();
   }
@@ -568,7 +595,7 @@ class _BlazeCameraLayerState extends State<_BlazeCameraLayer>
     }
     final handle = _handle;
     final loading = handle == null || !_pipelineReady || _switchingCamera;
-    const imageAspect = 3 / 4;
+    final imageAspect = _previewAspect;
 
     return RepaintBoundary(
       child: ColoredBox(
