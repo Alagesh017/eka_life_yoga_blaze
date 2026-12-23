@@ -48,4 +48,6 @@
 -dontwarn javax.lang.model.util.SimpleTypeVisitor8
 -dontwarn javax.lang.model.**
 -dontwarn com.google.auto.value.processor.**
+-dontwarn com.google.auto.value.extension.memoized.Memoized
+-dontwarn com.google.auto.value.extension.memoized.**
 -dontwarn autovalue.shaded.**

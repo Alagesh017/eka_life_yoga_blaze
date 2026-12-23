@@ -1,16 +1,21 @@
-# eka_life_yoga
+# Hapsports
 
-A new Flutter project.
 
-## Getting Started
+Create a App Icon 
+=======================
+https://romannurik.github.io/AndroidAssetStudio/index.html
 
-This project is a starting point for a Flutter application.
+Run the app in release mode before build the apk need to run the app in release mode and check everything
+==============================================================
+flutter run --release --verbose
 
-A few resources to get you started if this is your first Flutter project:
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+Release Mode APK Build for our team testing
+===========================================
+flutter build apk --release --no-tree-shake-icons 
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+
+Release Mode Apk with Bundle File
+=================================
+
+flutter build appbundle --release --no-tree-shake-icons

@@ -7,6 +7,7 @@ import 'yoga_angle_input.dart';
 import 'yoga_canvas_metrics.dart';
 import '../../yoga/pose_detection/media_pipe_screen_axes.dart';
 import 'yoga_detection_helpers.dart';
+import 'yoga_wrist_screen_sync.dart';
 
 /// Landmarks → ML Kit canvas axes → backend `main(...)` via [Calculation].
 Future<void> runBackendYogaFromLandmarks({
@@ -44,6 +45,11 @@ Future<void> runBackendYogaFromLandmarks({
     canvasSize: YogaCanvasMetrics.accuracyCanvasSize,
     visibilityThreshold: visibilityThreshold,
     yogaCodeId: yogaCodeId,
+  );
+
+  syncCalculationWristScreenCoords(
+    landmarks: landmarks,
+    frame: frameMeta,
   );
 
   if (!yogaHasBody(input)) {

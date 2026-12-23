@@ -1,99 +1,90 @@
 import 'dart:async';
-
 import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
 
 import '../../yoga/yoga_calculation/calculation.dart';
 
-/// Reference image flash: 2s on, then 5s until next flash while pose is still wrong.
+/// Red border alert: only accuracy **5–20%**, three blinks, then cooldown.
 class YogaBlazeCoachScheduler {
-  static const Duration pulseVisible = Duration(seconds: 2);
-  static const Duration repeatInterval = Duration(seconds: 5);
-  static const int _correctAccuracyMin = 51;
+  static const int alertMinAccuracy = 5;
+  static const int alertMaxAccuracy = 20;
+  static const Duration reburstCooldown = Duration(seconds: 14);
 
   bool visible = false;
-  bool _inLowBand = false;
-  Timer? _repeat;
-  Timer? _hide;
+  bool _burstActive = false;
+  bool _coolingDown = false;
+  Timer? _cooldownTimer;
 
   void sync({
     required double displayedAccuracy,
     required void Function(bool visible) onChanged,
+    void Function(bool visible)? onCoachPulse,
+    VoidCallback? onCoachEnd,
   }) {
-    final shouldWarn = _shouldWarn(displayedAccuracy);
+    final inBand = _inAlertBand(displayedAccuracy);
 
-    if (!shouldWarn) {
-      _inLowBand = false;
-      _stopTimers();
-      _setVisible(false, onChanged);
+    if (!inBand) {
+      if (_burstActive || visible) {
+        _burstActive = false;
+        _setVisible(false, onChanged, onCoachPulse);
+        onCoachEnd?.call();
+      }
       return;
     }
 
-    if (_repeat != null) return;
+    if (_burstActive || _coolingDown || visible) return;
 
-    _inLowBand = true;
-    _pulse(onChanged);
-    _repeat = Timer.periodic(repeatInterval, (_) {
-      if (!_inLowBand) return;
-      _pulse(onChanged);
-    });
+    _burstActive = true;
+    _setVisible(true, onChanged, onCoachPulse);
   }
 
-  void _pulse(void Function(bool visible) onChanged) {
-    if (!_inLowBand) return;
-    _setVisible(true, onChanged);
-    _hide?.cancel();
-    _hide = Timer(pulseVisible, () {
-      _setVisible(false, onChanged);
-    });
+  /// Called when [LowAccuracyCoachOverlay] finishes 3 blinks.
+  void onBurstAnimationComplete(
+    void Function(bool visible) onChanged,
+    VoidCallback? onCoachEnd,
+  ) {
+    if (!_burstActive && !visible) return;
+    _burstActive = false;
+    _setVisible(false, onChanged, null);
+    onCoachEnd?.call();
+    _coolingDown = true;
+    _cooldownTimer?.cancel();
+    _cooldownTimer = Timer(reburstCooldown, () => _coolingDown = false);
   }
 
-  void _setVisible(bool v, void Function(bool visible) onChanged) {
+  void _setVisible(
+    bool v,
+    void Function(bool visible) onChanged,
+    void Function(bool visible)? onCoachPulse,
+  ) {
     if (visible == v) return;
     visible = v;
     onChanged(v);
+    onCoachPulse?.call(v);
   }
 
   void reset() {
-    _inLowBand = false;
-    _stopTimers();
+    _burstActive = false;
+    _coolingDown = false;
+    _cooldownTimer?.cancel();
+    _cooldownTimer = null;
     visible = false;
   }
 
   void dispose() {
-    _inLowBand = false;
-    _stopTimers();
-    visible = false;
+    reset();
   }
 
-  void _stopTimers() {
-    _repeat?.cancel();
-    _repeat = null;
-    _hide?.cancel();
-    _hide = null;
-  }
-
-  static bool _shouldWarn(double displayedAcc) {
+  static bool _inAlertBand(double displayedAcc) {
     if (!_bodyTracked()) return false;
-
     final displayed = displayedAcc.round().clamp(0, 100);
     final live = Calculation.accuracy.clamp(0, 100);
     final acc = live > 0 ? math.min(displayed, live) : displayed;
-
-    if (_poseIsGood(acc)) return false;
-    if (Calculation.annotationType == 'false') return true;
-    final r = Calculation.res.toLowerCase().trim();
-    if (r == 'incomplete' || r == 'fix position') return true;
-    return acc <= 50;
+    return acc >= alertMinAccuracy && acc <= alertMaxAccuracy;
   }
 
   static bool _bodyTracked() {
     return Calculation.validFrameCount > Calculation.skipValidFrames;
-  }
-
-  static bool _poseIsGood(int acc) {
-    final r = Calculation.res.toLowerCase().trim();
-    if (r == 'good') return true;
-    if (r == 'incomplete') return false;
-    return acc >= _correctAccuracyMin;
   }
 }

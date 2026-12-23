@@ -19,6 +19,7 @@ import io.flutter.plugin.common.PluginRegistry
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 class PoseLandmarkerPlugin :
@@ -42,6 +43,15 @@ class PoseLandmarkerPlugin :
 
     private val pendingFrameArgs = AtomicReference<Map<String, Any?>?>(null)
     private val frameWorkerActive = AtomicBoolean(false)
+
+    /**
+     * The native [PoseEngine] is a singleton shared by every Dart `PoseLandmarkerService`.
+     * Screen handoffs (e.g. `pushReplacement` to the next yoga) mount the new screen and
+     * call `start()` *before* the old screen's `dispose()` runs `stop()`/`dispose()`.
+     * Without ref-counting the old screen would close the landmarker the new screen is
+     * using, killing landmarks/accuracy on the next pose.
+     */
+    private val activeSessions = AtomicInteger(0)
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         appContext = binding.applicationContext
@@ -141,15 +151,30 @@ class PoseLandmarkerPlugin :
                 }
             }
             "start" -> {
-                engine.start()
+                // Only actually start the engine when the first session comes alive;
+                // subsequent sessions just bump the counter so a handoff doesn't stop it.
+                if (activeSessions.getAndIncrement() == 0) {
+                    engine.start()
+                }
                 result.success(null)
             }
             "stop" -> {
-                engine.stop()
+                if (activeSessions.decrementAndGet() <= 0) {
+                    activeSessions.set(0)
+                    engine.stop()
+                }
                 result.success(null)
             }
             "dispose" -> {
-                engine.dispose()
+                // `dispose` is also a release (some screens call dispose without an
+                // explicit stop). Decrement, and only tear the landmarker down once no
+                // session is using it — otherwise the next-yoga handoff would close the
+                // landmarker the new screen is using, killing landmarks/accuracy.
+                if (activeSessions.decrementAndGet() <= 0) {
+                    activeSessions.set(0)
+                    engine.stop()
+                    engine.dispose()
+                }
                 result.success(null)
             }
             "processCameraFrame" -> {

@@ -16,6 +16,7 @@ class YogaBlazeLiteHud extends StatelessWidget {
   const YogaBlazeLiteHud({
     super.key,
     required this.title,
+    required this.balloonKey,
     required this.imageUrl,
     required this.accuracy,
     required this.currentSet,
@@ -32,9 +33,11 @@ class YogaBlazeLiteHud extends StatelessWidget {
     required this.onToggleCamera,
     required this.onAdvance,
     required this.onReview,
+    this.onCoachOverlayFinished,
   });
 
   final String title;
+  final GlobalKey balloonKey;
   final String imageUrl;
   final int accuracy;
   final int currentSet;
@@ -51,6 +54,7 @@ class YogaBlazeLiteHud extends StatelessWidget {
   final VoidCallback onToggleCamera;
   final VoidCallback onAdvance;
   final VoidCallback onReview;
+  final VoidCallback? onCoachOverlayFinished;
 
   @override
   Widget build(BuildContext context) {
@@ -63,8 +67,10 @@ class YogaBlazeLiteHud extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         if (showCoachImage)
-          const Positioned.fill(
-            child: LowAccuracyCoachOverlay(),
+          Positioned.fill(
+            child: LowAccuracyCoachOverlay(
+              onFinished: onCoachOverlayFinished,
+            ),
           ),
         Positioned(
           top: 70,
@@ -148,7 +154,10 @@ class YogaBlazeLiteHud extends StatelessWidget {
           Positioned(
             top: 260,
             right: 12,
-            child: YogaBalloonPopWidget(onPop: onAdvance),
+            child: SizedBox(
+              key: balloonKey,
+              child: YogaBalloonPopWidget(onPop: onAdvance),
+            ),
           ),
         if (showNextYoga)
           Positioned(

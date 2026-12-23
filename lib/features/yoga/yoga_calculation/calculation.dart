@@ -1,16 +1,18 @@
 // ignore_for_file: unused_local_variable
 
-import 'package:dart_eval/dart_eval.dart';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 
 import '../../../app/common/widgets_lib/app_widgets.dart';
+import '../../performance/services/camera_performance_settings.dart';
+import '../../yoga_blaze/yoga/yoga_angle_eval_smoother.dart';
 import '../../yoga_blaze/yoga/yoga_angle_input.dart';
 import '../yoga_sequence/yoga_sequence_runtime.dart';
 import 'calculation_controller.dart';
 import 'yoga_dart_eval_prep.dart';
+import 'yoga_eval_runtime.dart';
 
 class Calculation {
   static var timer = Stopwatch();
@@ -77,7 +79,7 @@ class Calculation {
   static int _remainingAccuracySkips = skipAccuracies;
   static bool _landmarkPipelineBusy = false;
   static DateTime? _lastLandmarkPipelineAt;
-  static const Duration _landmarkMinInterval = Duration(milliseconds: 66);
+  static const Duration _landmarkMinInterval = Duration(milliseconds: 50);
   static const Duration _bodyHoldDuration = Duration(milliseconds: 450);
   static YogaAngleInput? _lastBodyInput;
   static DateTime? _lastBodyInputAt;
@@ -119,6 +121,7 @@ class Calculation {
   /// Called after [convert_code_yoga] succeeds, before opening the camera.
   static void _installDartLogic(String rawCode) {
     dartLogicCode = YogaDartEvalPrep.prepare(rawCode);
+    YogaEvalRuntime.invalidate();
     skipValidFrames = _preloadedSkipValidFrames;
     if (YogaSequenceRuntime.enabled && isSequenceDart) {
       _remainingAccuracySkips = 0;
@@ -166,6 +169,10 @@ class Calculation {
       return;
     }
     try {
+      if (!YogaEvalRuntime.ensureCompiled(dartLogicCode)) {
+        evalHealthy.value = false;
+        return;
+      }
       final result = _evalMain(
         elbowShoulderHipLeftAngle: 0,
         elbowShoulderHipRightAngle: 0,
@@ -220,6 +227,7 @@ class Calculation {
     dartLogicCode = '';
     expectedHash = '';
     logicPreloaded = false;
+    YogaEvalRuntime.invalidate();
     evalHealthy.value = false;
     lastEvalError = '';
     maxAccuracy = 0;
@@ -243,6 +251,7 @@ class Calculation {
     skipValidFrames = _defaultSkipValidFrames;
     _lastBodyInput = null;
     _lastBodyInputAt = null;
+    YogaAngleEvalSmoother.reset();
 
     if (wasPreloaded && savedCode.isNotEmpty) {
       dartLogicCode = savedCode;
@@ -291,7 +300,8 @@ class Calculation {
     required bool isAnyHandAboveNose,
     required bool isAnyLegAboveNose,
   }) {
-    return eval(dartLogicCode, function: 'main', args: [
+    if (!YogaEvalRuntime.ensureCompiled(dartLogicCode)) return null;
+    return YogaEvalRuntime.callMain([
       elbowShoulderHipLeftAngle,
       elbowShoulderHipRightAngle,
       shoulderElbowHipLeftAngle,
@@ -325,15 +335,18 @@ class Calculation {
     int? yogaCodeId,
     bool bodyMissing = false,
     bool allowBriefBodyHold = false,
+    bool skipPipelineGuard = false,
   }) async {
     final now = DateTime.now();
-    if (_landmarkPipelineBusy) return;
-    if (_lastLandmarkPipelineAt != null &&
-        now.difference(_lastLandmarkPipelineAt!) < _landmarkMinInterval) {
-      return;
+    if (!skipPipelineGuard) {
+      if (_landmarkPipelineBusy) return;
+      if (_lastLandmarkPipelineAt != null &&
+          now.difference(_lastLandmarkPipelineAt!) < _landmarkMinInterval) {
+        return;
+      }
+      _landmarkPipelineBusy = true;
+      _lastLandmarkPipelineAt = now;
     }
-    _landmarkPipelineBusy = true;
-    _lastLandmarkPipelineAt = now;
 
     try {
       if (isAccuracyPaused) return;
@@ -355,6 +368,10 @@ class Calculation {
       } else {
         _lastBodyInput = input;
         _lastBodyInputAt = now;
+      }
+
+      if (!bodyMissing) {
+        effective = YogaAngleEvalSmoother.prepare(effective);
       }
 
       elbowShoulderHipLeftAngle = effective.elbowShoulderHipLeft;
@@ -421,7 +438,7 @@ class Calculation {
         debugPrint('Eval error: $e\n$st');
       }
     } finally {
-      _landmarkPipelineBusy = false;
+      if (!skipPipelineGuard) _landmarkPipelineBusy = false;
     }
   }
 
@@ -466,100 +483,13 @@ class Calculation {
     if (isAccuracyPaused) return;
 
     if (xAxisData.length == 33 && yAxisData.length == 33) {
-      validFrameCount++;
-      if (validFrameCount <= skipValidFrames) return;
-
       final angles = YogaAngleInput.fromScreenAxes(xAxisData, yAxisData);
-      elbowShoulderHipLeftAngle = angles.elbowShoulderHipLeft;
-      elbowShoulderHipRightAngle = angles.elbowShoulderHipRight;
-      shoulderElbowHipLeftAngle = angles.shoulderElbowHipLeft;
-      shoulderElbowHipRightAngle = angles.shoulderElbowHipRight;
-      shoulderElbowWristLeftAngle = angles.shoulderElbowWristLeft;
-      shoulderElbowWristRightAngle = angles.shoulderElbowWristRight;
-      hipKneeAnkleLeftAngle = angles.hipKneeAnkleLeft;
-      hipKneeAnkleRightAngle = angles.hipKneeAnkleRight;
-      shoulderHipElbowLeftAngle = angles.shoulderHipElbowLeft;
-      shoulderHipElbowRightAngle = angles.shoulderHipElbowRight;
-      shoulderHipKneeLeftAngle = angles.shoulderHipKneeLeft;
-      shoulderHipKneeRightAngle = angles.shoulderHipKneeRight;
-      elbowShoulderWristLeftAngle = angles.elbowShoulderWristLeft;
-      elbowShoulderWristRightAngle = angles.elbowShoulderWristRight;
-      shoulderHipShoulderAngle = angles.shoulderHipShoulder;
-      angleBetweenHands = angles.angleBetweenHands;
-      angleBetweenLegs = angles.angleBetweenLegs;
-      wristKneeHipLeftAngle = calculateAngle(
-        [xAxisData[15], yAxisData[15]],
-        [xAxisData[25], yAxisData[25]],
-        [xAxisData[23], yAxisData[23]],
+      await processYogaAngleInput(
+        angles,
+        exerciseTitle,
+        yogaCodeId: yogaCodeId,
+        skipPipelineGuard: true,
       );
-      wristKneeHipRightAngle = calculateAngle(
-        [xAxisData[16], yAxisData[16]],
-        [xAxisData[26], yAxisData[26]],
-        [xAxisData[24], yAxisData[24]],
-      );
-
-      final areBothHandsAboveNose = angles.areBothHandsAboveNose;
-      final isAnyHandAboveNose = angles.isAnyHandAboveNose;
-      final isAnyLegAboveNose = angles.isAnyLegAboveNose;
-
-      // debugPrint(" Angle Values:");
-      // debugPrint(
-      //     "hipKneeAnkle: $hipKneeAnkleLeftAngle, $hipKneeAnkleRightAngle");
-      // debugPrint(
-      //     "shoulderHipKnee: $shoulderHipKneeLeftAngle, $shoulderHipKneeRightAngle");
-      // debugPrint(
-      //     "shoulderHipElbow: $shoulderHipElbowLeftAngle, $shoulderHipElbowRightAngle");
-      // debugPrint(
-      //     "shoulderElbowWrist: $shoulderElbowWristLeftAngle, $shoulderElbowWristRightAngle");
-      // debugPrint("angleBetweenHands: $angleBetweenHands");
-      // debugPrint(" angleBetweenLegs: $angleBetweenLegs");
-
-      if (!isApiCalled) {
-        if (yogaCodeId == null) return;
-
-        final result = await _controller.getYogaLogicCode(
-          yogaCodeId: yogaCodeId,
-        );
-        if (result != null) {
-          _installDartLogic(result['dartLogicCode']?.toString() ?? '');
-          expectedHash = result['expectedHash'] ?? '';
-          isApiCalled = true;
-          warmUpEval();
-        }
-      }
-
-      if (dartLogicCode.isNotEmpty) {
-        try {
-          final result = _evalMain(
-            elbowShoulderHipLeftAngle: elbowShoulderHipLeftAngle,
-            elbowShoulderHipRightAngle: elbowShoulderHipRightAngle,
-            shoulderElbowHipLeftAngle: shoulderElbowHipLeftAngle,
-            shoulderElbowHipRightAngle: shoulderElbowHipRightAngle,
-            hipKneeAnkleLeftAngle: hipKneeAnkleLeftAngle,
-            hipKneeAnkleRightAngle: hipKneeAnkleRightAngle,
-            shoulderHipElbowLeftAngle: shoulderHipElbowLeftAngle,
-            shoulderHipElbowRightAngle: shoulderHipElbowRightAngle,
-            shoulderHipKneeLeftAngle: shoulderHipKneeLeftAngle,
-            shoulderHipKneeRightAngle: shoulderHipKneeRightAngle,
-            elbowShoulderWristLeftAngle: elbowShoulderWristLeftAngle,
-            elbowShoulderWristRightAngle: elbowShoulderWristRightAngle,
-            shoulderHipShoulderAngle: shoulderHipShoulderAngle,
-            shoulderElbowWristLeftAngle: shoulderElbowWristLeftAngle,
-            shoulderElbowWristRightAngle: shoulderElbowWristRightAngle,
-            angleBetweenHands: angleBetweenHands,
-            angleBetweenLegs: angleBetweenLegs,
-            areBothHandsAboveNose: areBothHandsAboveNose,
-            isAnyHandAboveNose: isAnyHandAboveNose,
-            isAnyLegAboveNose: isAnyLegAboveNose,
-          );
-
-          await _applyEvalResult(result);
-        } catch (e, st) {
-          lastEvalError = e.toString();
-          evalHealthy.value = false;
-          debugPrint('Eval error: $e\n$st');
-        }
-      }
     } else {
       accuracy = 0;
       _clearAnnotation();
@@ -604,7 +534,7 @@ class Calculation {
       }
       _clearAnnotation();
     } else {
-      accuracy = computedAccuracy;
+      accuracy = _accuracyWithTolerance(computedAccuracy);
 
       annotationType = (result['annotationType'] ?? 'none').toString();
       annotationLabel = (result['annotationLabel'] ?? '').toString();
@@ -699,6 +629,7 @@ class Calculation {
     currentPoseIndex = stepIndex;
     maxAccuracy = 0;
     frameAccuracies.clear();
+    YogaAngleEvalSmoother.reset();
     resetSequenceHoldProgress();
     _remainingAccuracySkips =
         logicPreloaded ? _preloadedAccuracySkips : skipAccuracies;
@@ -734,6 +665,15 @@ class Calculation {
       return v == 'true' || v == '1';
     }
     return false;
+  }
+
+  /// Blaze / mapping slack on top of backend score (settings → Performance level).
+  static int _accuracyWithTolerance(int backendAccuracy) {
+    if (backendAccuracy <= 0) return 0;
+    final slack = CameraPerformanceSettings.load().accuracyScoreSlack;
+    var adjusted = backendAccuracy + slack;
+    if (adjusted > 96) adjusted = 96;
+    return adjusted;
   }
 
   static int calculateAngle(List<int> a, List<int> b, List<int> c) {

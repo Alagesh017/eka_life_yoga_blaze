@@ -8,7 +8,8 @@ import '../painter/coordinates_translator.dart';
 import 'pose_image_rotation.dart';
 
 const int kPoseScreenAxisCount = 33;
-const double kMlKitConfidenceThreshold = 0.55;
+/// Matches legacy [PosePainter.confidenceThreshold] for angle parity with ML Kit.
+const double kMlKitConfidenceThreshold = 0.65;
 
 double mediaPipeLandmarkConfidence(mp.PoseLandmark lm) =>
     math.max(lm.visibility, lm.presence);
@@ -54,7 +55,7 @@ void fillMediaPipeScreenAxes({
       cameraLensDirection,
     );
 
-    xAxisData[i] = tx.round();
-    yAxisData[i] = ty.round();
+    xAxisData[i] = tx.toInt();
+    yAxisData[i] = ty.toInt();
   }
 }

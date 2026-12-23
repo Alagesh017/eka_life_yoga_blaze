@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../../../styles/themes/app_colors.dart';
 
-/// Pulsing red border warning when form accuracy is low (no center image).
+/// Red alert: exactly **three** blinks, then [onFinished].
 class LowAccuracyCoachOverlay extends StatefulWidget {
-  const LowAccuracyCoachOverlay({super.key});
+  const LowAccuracyCoachOverlay({super.key, this.onFinished});
+
+  final VoidCallback? onFinished;
 
   @override
   State<LowAccuracyCoachOverlay> createState() =>
@@ -14,14 +16,28 @@ class LowAccuracyCoachOverlay extends StatefulWidget {
 class _LowAccuracyCoachOverlayState extends State<LowAccuracyCoachOverlay>
     with SingleTickerProviderStateMixin {
   late final AnimationController _blink;
+  bool _completed = false;
+
+  static const int _blinks = 3;
+  static const Duration _halfBlink = Duration(milliseconds: 320);
 
   @override
   void initState() {
     super.initState();
-    _blink = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    )..repeat(reverse: true);
+    _blink = AnimationController(vsync: this, duration: _halfBlink);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _runBlinkCycle());
+  }
+
+  Future<void> _runBlinkCycle() async {
+    for (var i = 0; i < _blinks; i++) {
+      if (!mounted) return;
+      await _blink.forward(from: 0);
+      if (!mounted) return;
+      await _blink.reverse(from: 1);
+    }
+    if (!mounted || _completed) return;
+    _completed = true;
+    widget.onFinished?.call();
   }
 
   @override
@@ -37,8 +53,8 @@ class _LowAccuracyCoachOverlayState extends State<LowAccuracyCoachOverlay>
         animation: _blink,
         builder: (context, child) {
           final t = Curves.easeInOut.transform(_blink.value);
-          final borderAlpha = 0.45 + (0.45 * t);
-          final glowBlur = 8.0 + (12 * t);
+          final borderAlpha = 0.55 + (0.4 * t);
+          final glowBlur = 10.0 + (14 * t);
           return Stack(
             fit: StackFit.expand,
             children: [
@@ -47,7 +63,7 @@ class _LowAccuracyCoachOverlayState extends State<LowAccuracyCoachOverlay>
                   decoration: BoxDecoration(
                     border: Border.all(
                       color: AppColors.red.withValues(alpha: borderAlpha),
-                      width: 4,
+                      width: 5,
                     ),
                   ),
                 ),
@@ -57,9 +73,9 @@ class _LowAccuracyCoachOverlayState extends State<LowAccuracyCoachOverlay>
                   decoration: BoxDecoration(
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.red.withValues(alpha: 0.35 * t),
+                        color: AppColors.red.withValues(alpha: 0.45 * t),
                         blurRadius: glowBlur,
-                        spreadRadius: 2,
+                        spreadRadius: 3,
                       ),
                     ],
                   ),
@@ -73,14 +89,15 @@ class _LowAccuracyCoachOverlayState extends State<LowAccuracyCoachOverlay>
                 child: Center(
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
+                      horizontal: 18,
+                      vertical: 10,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.black.withValues(alpha: 0.45),
+                      color: AppColors.black.withValues(alpha: 0.72),
                       borderRadius: BorderRadius.circular(30),
                       border: Border.all(
-                        color: AppColors.red.withValues(alpha: 0.5 + 0.3 * t),
+                        color: AppColors.red.withValues(alpha: 0.65 + 0.3 * t),
+                        width: 1.5,
                       ),
                     ),
                     child: Row(
@@ -88,16 +105,17 @@ class _LowAccuracyCoachOverlayState extends State<LowAccuracyCoachOverlay>
                       children: [
                         Icon(
                           Icons.warning_amber_rounded,
-                          size: 18,
-                          color: AppColors.red.withValues(alpha: 0.7 + 0.3 * t),
+                          size: 22,
+                          color: AppColors.red.withValues(alpha: 0.85 + 0.15 * t),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 10),
                         const Text(
-                          'Match the pose',
+                          'Adjust your pose',
                           style: TextStyle(
                             color: Colors.white,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.2,
                           ),
                         ),
                       ],
@@ -113,8 +131,8 @@ class _LowAccuracyCoachOverlayState extends State<LowAccuracyCoachOverlay>
   }
 
   Widget _edgeGlow(double t) {
-    final strong = 0.22 + (0.28 * t);
-    final soft = 0.06 + (0.10 * t);
+    final strong = 0.28 + (0.32 * t);
+    final soft = 0.08 + (0.12 * t);
     return Stack(
       fit: StackFit.expand,
       children: [

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -12,10 +11,9 @@ import '../../yoga/yoga_sequence/yoga_sequence_runtime.dart';
 import '../../yoga_practice/pose/pose_landmark.dart';
 import '../../yoga_practice/pose/pose_landmarker_service.dart';
 import '../../yoga_practice/settings/pose_model_from_performance.dart';
-import '../pose/pose_landmark_painter.dart';
 import '../camera/yoga_blaze_camera_bootstrap.dart';
 import '../camera/yoga_blaze_camera_ops.dart';
-import '../camera/yoga_blaze_camera_preview.dart';
+import '../camera/yoga_blaze_pose_preview_stack.dart';
 import '../yoga/pose_landmark_stabilizer.dart';
 import '../session/yoga_blaze_activity_logger.dart';
 import '../session/yoga_blaze_routine_progress.dart';
@@ -26,6 +24,9 @@ import '../settings/yoga_camera_preference.dart';
 import '../../yoga/camera_view/widgets/yoga_exercise_review_sheet.dart';
 import '../ui/yoga_blaze_camera_stage.dart';
 import '../ui/yoga_blaze_coach_scheduler.dart';
+import '../yoga/yoga_wrist_balloon_advance.dart';
+import '../../yoga/voice/yoga_practice_audio.dart';
+import '../../yoga/voice/yoga_practice_voice.dart';
 import '../ui/yoga_blaze_lite_hud.dart';
 import '../ui/yoga_pose_reference_image.dart';
 import '../yoga/yoga_canvas_metrics.dart';
@@ -117,7 +118,15 @@ class _YogaBlazePracticeScreenState extends State<YogaBlazePracticeScreen>
     with WidgetsBindingObserver {
   final _hudKey = GlobalKey<_BlazeHudState>();
   final _cameraKey = GlobalKey<_BlazeCameraLayerState>();
+  /// Per-screen keys — static keys collide when two practice screens overlap
+  /// (e.g. pushReplacement mounting the new screen before the old is disposed).
+  final _previewKey = GlobalKey();
+  final _balloonKey = GlobalKey();
   final _cameraBusy = ValueNotifier<bool>(true);
+  final _voice = YogaPracticeVoice();
+  final _audio = YogaPracticeAudio();
+  Timer? _holdAudioTick;
+  bool _wasHoldTimerRunning = false;
 
   late final int _totalSets;
   late final int _requiredSeconds;
@@ -146,13 +155,60 @@ class _YogaBlazePracticeScreenState extends State<YogaBlazePracticeScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_logActivityOnEnter());
     });
+    Calculation.onAfterPoseEvaluated = _onAfterPoseEvaluated;
+    unawaited(_initSessionAudio());
+    _holdAudioTick = Timer.periodic(const Duration(seconds: 1), (_) {
+      _tickHoldAudioCues();
+    });
     unawaited(YogaScreenWake.acquire());
+  }
+
+  Future<void> _initSessionAudio() async {
+    await _audio.startBackgroundMusic();
+    if (!mounted) return;
+    await _voice.ensureReady();
+    if (!mounted) return;
+    if (YogaSequenceRuntime.isActiveSession) {
+      await _voice.speakSequenceStep(Calculation.currentPoseIndex);
+    }
+  }
+
+  void _tickHoldAudioCues() {
+    if (!mounted) return;
+    final running = Calculation.timer.isRunning;
+    if (!running) {
+      if (_wasHoldTimerRunning) _audio.resetHoldIntervalCues();
+      _wasHoldTimerRunning = false;
+      return;
+    }
+    _wasHoldTimerRunning = true;
+    final holdSec = Calculation.timer.elapsed.inSeconds;
+    if (holdSec > 0 && holdSec % 10 == 0) {
+      unawaited(_audio.playHoldIntervalCue(holdSec));
+    }
+  }
+
+  void _onAfterPoseEvaluated() {
+    if (!mounted) return;
+    if (YogaSequenceRuntime.isActiveSession) {
+      unawaited(_voice.speakSequenceStep(Calculation.currentPoseIndex));
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      unawaited(YogaScreenWake.reassertIfHeld());
+    switch (state) {
+      case AppLifecycleState.resumed:
+        unawaited(YogaScreenWake.reassertIfHeld());
+        unawaited(_audio.resumeBackground());
+        break;
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.inactive:
+        unawaited(_audio.pauseAll());
+        break;
+      default:
+        break;
     }
   }
 
@@ -194,6 +250,10 @@ class _YogaBlazePracticeScreenState extends State<YogaBlazePracticeScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_logActivityOnExit());
+    Calculation.onAfterPoseEvaluated = null;
+    _holdAudioTick?.cancel();
+    unawaited(_voice.dispose());
+    unawaited(_audio.dispose());
     _cameraBusy.dispose();
     Calculation.timer.stop();
     unawaited(YogaScreenWake.release());
@@ -247,6 +307,7 @@ class _YogaBlazePracticeScreenState extends State<YogaBlazePracticeScreen>
       children: [
         _BlazeCameraLayer(
           key: _cameraKey,
+          previewKey: _previewKey,
           title: widget.title,
           yogaCodeId: widget.yogaCodeId,
           useFrontCamera: widget.useFrontCamera,
@@ -256,6 +317,8 @@ class _YogaBlazePracticeScreenState extends State<YogaBlazePracticeScreen>
         ),
         _BlazeHud(
           key: _hudKey,
+          previewKey: _previewKey,
+          balloonKey: _balloonKey,
           title: widget.title,
           imageUrl: _imageUrl,
           requiredSeconds: _requiredSeconds,
@@ -263,6 +326,7 @@ class _YogaBlazePracticeScreenState extends State<YogaBlazePracticeScreen>
           totalSets: _totalSets,
           yogaNameCount:
               widget.allYogaNames.isEmpty ? 1 : widget.allYogaNames.length,
+          voice: _voice,
           onBack: () async {
             await _logActivityOnExit();
             Calculation.timer.stop();
@@ -282,6 +346,7 @@ class _YogaBlazePracticeScreenState extends State<YogaBlazePracticeScreen>
 class _BlazeCameraLayer extends StatefulWidget {
   const _BlazeCameraLayer({
     super.key,
+    required this.previewKey,
     required this.title,
     required this.yogaCodeId,
     required this.onPoseEvaluated,
@@ -290,6 +355,7 @@ class _BlazeCameraLayer extends StatefulWidget {
     this.useFrontCamera,
   });
 
+  final GlobalKey previewKey;
   final String title;
   final int yogaCodeId;
   final VoidCallback onPoseEvaluated;
@@ -374,7 +440,7 @@ class _BlazeCameraLayerState extends State<_BlazeCameraLayer>
     _landmarks.value = stable;
     final pipelineFrame = PoseLandmarkFrame(
       timestampMs: frame.timestampMs,
-      landmarks: stable,
+      landmarks: frame.landmarks,
     );
     unawaited(
       runBackendYogaFromLandmarks(
@@ -551,10 +617,10 @@ class _BlazeCameraLayerState extends State<_BlazeCameraLayer>
     _mpSub?.cancel();
     _mpSub = null;
     unawaited(_stopCamera());
-    unawaited(() async {
-      await _mpService.stop();
-      await _mpService.dispose();
-    }());
+    // Single release: the native plugin ref-counts sessions, so `dispose` only
+    // tears the landmarker down once no other screen (e.g. the next yoga) is
+    // using it. Calling both stop() and dispose() would double-decrement.
+    unawaited(_mpService.dispose());
     _landmarkStabilizer.reset();
     _landmarks.dispose();
     super.dispose();
@@ -620,31 +686,15 @@ class _BlazeCameraLayerState extends State<_BlazeCameraLayer>
               );
             }
 
-            final mirrorOverlay =
-                Platform.isAndroid && _useFrontCamera;
-
             return YogaBlazeCameraStage(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  YogaBlazeCameraPreview(
-                    key: ValueKey(handle.controller.hashCode),
-                    controller: handle.controller,
-                    switching: _switchingCamera,
-                  ),
-                  IgnorePointer(
-                    child: RepaintBoundary(
-                      child: CustomPaint(
-                        painter: PoseLandmarkPainter(
-                          landmarks: _landmarks,
-                          imageAspect: imageAspect,
-                          mirror: mirrorOverlay,
-                          color: Colors.greenAccent,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+              child: YogaBlazePosePreviewStack(
+                key: ValueKey(handle.controller.hashCode),
+                previewKey: widget.previewKey,
+                controller: handle.controller,
+                landmarks: _landmarks,
+                imageAspect: imageAspect,
+                useFrontCamera: _useFrontCamera,
+                switching: _switchingCamera,
               ),
             );
           },
@@ -659,24 +709,30 @@ class _BlazeCameraLayerState extends State<_BlazeCameraLayer>
 class _BlazeHud extends StatefulWidget {
   const _BlazeHud({
     super.key,
+    required this.previewKey,
+    required this.balloonKey,
     required this.title,
     required this.imageUrl,
     required this.requiredSeconds,
     required this.currentSet,
     required this.totalSets,
     required this.yogaNameCount,
+    required this.voice,
     required this.onBack,
     required this.onToggleCamera,
     required this.onAdvance,
     required this.cameraBusy,
   });
 
+  final GlobalKey previewKey;
+  final GlobalKey balloonKey;
   final String title;
   final String imageUrl;
   final int requiredSeconds;
   final int currentSet;
   final int totalSets;
   final int yogaNameCount;
+  final YogaPracticeVoice voice;
   final VoidCallback onBack;
   final VoidCallback onToggleCamera;
   final VoidCallback onAdvance;
@@ -696,6 +752,7 @@ class _BlazeHudState extends State<_BlazeHud> {
   DateTime? _lastHudPaint;
   bool _cameraBusy = true;
   final _coachScheduler = YogaBlazeCoachScheduler();
+  Timer? _wristAdvanceTimer;
 
   @override
   void initState() {
@@ -713,11 +770,49 @@ class _BlazeHudState extends State<_BlazeHud> {
   @override
   void dispose() {
     widget.cameraBusy.removeListener(_cameraBusyChanged);
+    _stopWristAdvanceWatch();
     _coachScheduler.dispose();
     super.dispose();
   }
 
+  void _stopWristAdvanceWatch() {
+    _wristAdvanceTimer?.cancel();
+    _wristAdvanceTimer = null;
+  }
+
+  void _syncWristAdvanceWatch({required bool armed}) {
+    if (!armed) {
+      _stopWristAdvanceWatch();
+      return;
+    }
+    if (_wristAdvanceTimer != null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || (!_showBalloon && !_showNextYoga)) return;
+      _startWristAdvanceTimer();
+    });
+  }
+
+  void _startWristAdvanceTimer() {
+    if (_wristAdvanceTimer != null) return;
+    _wristAdvanceTimer = Timer.periodic(
+      const Duration(milliseconds: 200),
+      (_) {
+        if (!mounted) return;
+        if (!YogaWristBalloonAdvance.shouldTriggerAdvance(
+          previewKey: widget.previewKey,
+          balloonKey: widget.balloonKey,
+        )) {
+          return;
+        }
+        _stopWristAdvanceWatch();
+        resetBalloon();
+        widget.onAdvance();
+      },
+    );
+  }
+
   void resetBalloon() {
+    _stopWristAdvanceWatch();
     if (!_showBalloon && !_showNextYoga) return;
     setState(() {
       _showBalloon = false;
@@ -768,6 +863,10 @@ class _BlazeHudState extends State<_BlazeHud> {
           setState(() => _showCoach = v);
         });
       },
+      onCoachPulse: (visible) {
+        if (visible) unawaited(widget.voice.speakLowAccuracyAlert());
+      },
+      onCoachEnd: () => unawaited(widget.voice.stop()),
     );
     final coach = _coachScheduler.visible;
 
@@ -796,6 +895,7 @@ class _BlazeHudState extends State<_BlazeHud> {
       return;
     }
 
+    final armWrist = balloon || nextYoga;
     _lastHudPaint = now;
     setState(() {
       _accuracy = acc;
@@ -805,6 +905,17 @@ class _BlazeHudState extends State<_BlazeHud> {
       _showNextYoga = nextYoga;
       _showSwitchSet = switchSet;
     });
+    _syncWristAdvanceWatch(armed: armWrist);
+  }
+
+  void _onCoachOverlayFinished() {
+    _coachScheduler.onBurstAnimationComplete(
+      (v) {
+        if (!mounted || v == _showCoach) return;
+        setState(() => _showCoach = v);
+      },
+      () => unawaited(widget.voice.stop()),
+    );
   }
 
   @override
@@ -816,6 +927,7 @@ class _BlazeHudState extends State<_BlazeHud> {
       ignoring: false,
       child: YogaBlazeLiteHud(
         title: widget.title,
+        balloonKey: widget.balloonKey,
         imageUrl: widget.imageUrl,
         accuracy: _accuracy,
         currentSet: widget.currentSet,
@@ -832,6 +944,7 @@ class _BlazeHudState extends State<_BlazeHud> {
         onToggleCamera: widget.onToggleCamera,
         onAdvance: widget.onAdvance,
         onReview: () => showYogaExerciseReviewSheet(context, widget.title),
+        onCoachOverlayFinished: _onCoachOverlayFinished,
       ),
     );
   }

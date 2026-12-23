@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -64,18 +62,6 @@ class _YogaBlazeCameraPreviewState extends State<YogaBlazeCameraPreview> {
     return const Size(3, 4);
   }
 
-  Widget _mirrorIfNeeded(CameraController c, Widget child) {
-    if (!Platform.isAndroid) return child;
-    if (c.description.lensDirection != CameraLensDirection.front) {
-      return child;
-    }
-    return Transform(
-      alignment: Alignment.center,
-      transform: Matrix4.diagonal3Values(-1.0, 1.0, 1.0),
-      child: child,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final surface = _surface;
@@ -96,7 +82,7 @@ class _YogaBlazeCameraPreviewState extends State<YogaBlazeCameraPreview> {
                 child: SizedBox(
                   width: size.width,
                   height: size.height,
-                  child: _mirrorIfNeeded(widget.controller, surface),
+                  child: surface,
                 ),
               ),
             ),

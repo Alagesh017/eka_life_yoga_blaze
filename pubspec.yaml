@@ -27,7 +27,10 @@ dependencies:
   intl: ^0.19.0
   confetti: ^0.8.0
   camera: 0.11.2
-  camera_android_camerax: ^0.6.17
+  # Use the Camera2 implementation instead of the default camera_android_camerax:
+  # the CameraX backend crashes the whole app on Android via an unserializable
+  # `ObserverProxyApi$ObserverImpl` (Pigeon) when the camera page opens.
+  camera_android: ^0.10.10
   camera_avfoundation: ^0.9.21+1
   permission_handler: ^11.3.1
   path_provider: ^2.1.4

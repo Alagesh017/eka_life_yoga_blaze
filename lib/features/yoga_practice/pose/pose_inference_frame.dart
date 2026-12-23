@@ -60,7 +60,25 @@ abstract final class PoseInferenceFrameRegistry {
 
   /// Returns metadata for this result timestamp and removes it from the queue.
   static PoseFrameMetadata? take(int timestampMs) {
-    if (timestampMs <= 0) return null;
-    return _pending.remove(timestampMs);
+    if (timestampMs > 0) {
+      final exact = _pending.remove(timestampMs);
+      if (exact != null) return exact;
+
+      const slackMs = 300;
+      int? bestKey;
+      var bestDelta = slackMs + 1;
+      for (final key in _pending.keys) {
+        final delta = (key - timestampMs).abs();
+        if (delta <= slackMs && delta < bestDelta) {
+          bestDelta = delta;
+          bestKey = key;
+        }
+      }
+      if (bestKey != null) return _pending.remove(bestKey);
+    }
+
+    if (_pending.isEmpty) return null;
+    final oldest = _pending.keys.reduce((a, b) => a < b ? a : b);
+    return _pending.remove(oldest);
   }
 }

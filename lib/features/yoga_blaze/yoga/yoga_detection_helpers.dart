@@ -13,5 +13,6 @@ bool yogaHasBody(YogaAngleInput i) {
     i.elbowShoulderHipLeft,
     i.elbowShoulderHipRight,
   ];
-  return angles.where((a) => a > 0).length >= 2;
+  final active = angles.where((a) => a > 25).length;
+  return active >= 2;
 }

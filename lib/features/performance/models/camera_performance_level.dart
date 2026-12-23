@@ -92,6 +92,69 @@ enum CameraPerformanceLevel {
 
   bool get preferAccuratePoseModel => this != CameraPerformanceLevel.low;
 
+  /// Rolling median window for angles sent to backend eval (more = smoother).
+  int get angleMedianWindow {
+    switch (this) {
+      case CameraPerformanceLevel.low:
+        return 7;
+      case CameraPerformanceLevel.medium:
+        return 5;
+      case CameraPerformanceLevel.high:
+        return 4;
+    }
+  }
+
+  /// Quantize joint angles to reduce single-frame Blaze spikes (degrees).
+  int get angleDeadbandDegrees {
+    switch (this) {
+      case CameraPerformanceLevel.low:
+        return 3;
+      case CameraPerformanceLevel.medium:
+        return 2;
+      case CameraPerformanceLevel.high:
+        return 2;
+    }
+  }
+
+  /// Hand / leg alignment angles (often strict in backend at ~85%).
+  int get alignmentDeadbandDegrees {
+    switch (this) {
+      case CameraPerformanceLevel.low:
+        return 4;
+      case CameraPerformanceLevel.medium:
+        return 3;
+      case CameraPerformanceLevel.high:
+        return 2;
+    }
+  }
+
+  /// Backend samples often treat limb angles below 40 as incomplete.
+  int get incompleteAngleFloor => 40;
+
+  /// Lift 34–39° reads to [incompleteAngleFloor] (CV noise tolerance).
+  int get incompleteAngleGrace {
+    switch (this) {
+      case CameraPerformanceLevel.low:
+        return 8;
+      case CameraPerformanceLevel.medium:
+        return 6;
+      case CameraPerformanceLevel.high:
+        return 5;
+    }
+  }
+
+  /// Small lift on backend accuracy % (display / hold timer; capped at 96).
+  int get accuracyScoreSlack {
+    switch (this) {
+      case CameraPerformanceLevel.low:
+        return 8;
+      case CameraPerformanceLevel.medium:
+        return 6;
+      case CameraPerformanceLevel.high:
+        return 5;
+    }
+  }
+
   /// MediaPipe BlazePose model bundled in [assets/modal].
   String get blazePoseModelAsset {
     switch (this) {

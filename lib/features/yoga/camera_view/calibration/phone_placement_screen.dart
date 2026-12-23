@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../../../styles/themes/app_colors.dart';
 import '../../../yoga_blaze/settings/yoga_camera_preference.dart';
 import '../../../yoga_blaze/view/yoga_blaze_practice_screen.dart';
+import '../../voice/yoga_practice_audio.dart';
 import '../services/yoga_camera_launcher.dart';
 import 'phone_placement_reference_video.dart';
 import 'phone_placement_sensor_controller.dart';
@@ -31,6 +32,7 @@ class PhonePlacementScreen extends StatefulWidget {
 class _PhonePlacementScreenState extends State<PhonePlacementScreen> {
   final _sensors = PhonePlacementSensorController();
   final _countdown = ValueNotifier<int?>(null);
+  final _audio = YogaPracticeAudio();
   Timer? _tick;
   bool _navigating = false;
 
@@ -41,6 +43,7 @@ class _PhonePlacementScreenState extends State<PhonePlacementScreen> {
     _sensors.addListener(_onSensorTick);
     _sensors.start();
     _tick = Timer.periodic(const Duration(seconds: 1), (_) => _onSecondTick());
+    unawaited(_audio.playPlacementGuide());
   }
 
   void _onSensorTick() {
@@ -89,6 +92,7 @@ class _PhonePlacementScreenState extends State<PhonePlacementScreen> {
     _sensors
       ..removeListener(_onSensorTick)
       ..dispose();
+    unawaited(_audio.dispose());
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     super.dispose();
   }

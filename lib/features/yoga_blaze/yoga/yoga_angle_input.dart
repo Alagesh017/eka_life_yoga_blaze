@@ -137,19 +137,18 @@ class YogaAngleInput {
       visibilityThreshold: visibilityThreshold,
     );
 
-    final imagePxX = List<double>.filled(kPoseScreenAxisCount, 0);
-    final imagePxY = List<double>.filled(kPoseScreenAxisCount, 0);
-    for (final lm in landmarks) {
-      final i = lm.index;
-      if (i < 0 || i >= kPoseScreenAxisCount) continue;
-      if (mediaPipeLandmarkConfidence(lm) < visibilityThreshold) continue;
-      imagePxX[i] = lm.x * oriented.width;
-      imagePxY[i] = lm.y * oriented.height;
-    }
-
     final input = fromScreenAxes(xAxis, yAxis);
 
     if (kDebugMode) {
+      final imagePxX = List<double>.filled(kPoseScreenAxisCount, 0);
+      final imagePxY = List<double>.filled(kPoseScreenAxisCount, 0);
+      for (final lm in landmarks) {
+        final i = lm.index;
+        if (i < 0 || i >= kPoseScreenAxisCount) continue;
+        if (mediaPipeLandmarkConfidence(lm) < visibilityThreshold) continue;
+        imagePxX[i] = lm.x * oriented.width;
+        imagePxY[i] = lm.y * oriented.height;
+      }
       PosePipelineDebug.logFrame(
         landmarks: landmarks,
         xAxis: xAxis,
@@ -312,5 +311,5 @@ int _mlKitAngle(Offset a, Offset b, Offset c) {
       math.atan2(a.dy - b.dy, a.dx - b.dx);
   var angle = (radian.abs() * 180.0) / math.pi;
   if (angle > 180.0) angle = 360.0 - angle;
-  return angle.round();
+  return angle.toInt();
 }
