@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -57,63 +58,75 @@ class YogaBlazePosePreviewStack extends StatelessWidget {
     // Front camera: mirror dots when we are not flipping the preview texture.
     final mirrorDots = useFrontCamera && !flipPreviewOnly;
 
-    return ValueListenableBuilder<CameraValue>(
-      valueListenable: controller,
-      builder: (context, value, _) {
-        final content = previewContentSize(value);
-        Widget camera =
-            RepaintBoundary(child: CameraPreview(controller));
-        if (flipPreviewOnly) {
-          camera = Transform(
-            alignment: Alignment.center,
-            transform: Matrix4.diagonal3Values(-1.0, 1.0, 1.0),
-            child: camera,
-          );
-        }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return ValueListenableBuilder<CameraValue>(
+          valueListenable: controller,
+          builder: (context, value, _) {
+            final content = previewContentSize(value);
+            final fitScale = content.width > 0 && content.height > 0
+                ? math.max(
+                    constraints.maxWidth / content.width,
+                    constraints.maxHeight / content.height,
+                  )
+                : 1.0;
 
-        final stack = Stack(
-          key: previewKey,
-          fit: StackFit.expand,
-          children: [
-            const ColoredBox(color: Colors.black),
-            camera,
-            IgnorePointer(
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: PoseLandmarkPainter(
-                    landmarks: landmarks,
-                    imageAspect: imageAspect,
-                    mirror: mirrorDots,
-                    color: Colors.greenAccent,
+            Widget camera =
+                RepaintBoundary(child: CameraPreview(controller));
+            if (flipPreviewOnly) {
+              camera = Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.diagonal3Values(-1.0, 1.0, 1.0),
+                child: camera,
+              );
+            }
+
+            final stack = Stack(
+              key: previewKey,
+              fit: StackFit.expand,
+              children: [
+                const ColoredBox(color: Colors.black),
+                camera,
+                IgnorePointer(
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      painter: PoseLandmarkPainter(
+                        landmarks: landmarks,
+                        imageAspect: imageAspect,
+                        mirror: mirrorDots,
+                        previewFitScale: fitScale,
+                        color: Colors.greenAccent,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-          ],
-        );
+              ],
+            );
 
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            ClipRect(
-              child: FittedBox(
-                fit: BoxFit.cover,
-                alignment: Alignment.center,
-                child: SizedBox(
-                  width: content.width,
-                  height: content.height,
-                  child: stack,
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                ClipRect(
+                  child: FittedBox(
+                    fit: BoxFit.cover,
+                    alignment: Alignment.center,
+                    child: SizedBox(
+                      width: content.width,
+                      height: content.height,
+                      child: stack,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            if (switching)
-              const ColoredBox(
-                color: Color(0x99000000),
-                child: Center(
-                  child: CircularProgressIndicator(color: Colors.white),
-                ),
-              ),
-          ],
+                if (switching)
+                  const ColoredBox(
+                    color: Color(0x99000000),
+                    child: Center(
+                      child: CircularProgressIndicator(color: Colors.white),
+                    ),
+                  ),
+              ],
+            );
+          },
         );
       },
     );

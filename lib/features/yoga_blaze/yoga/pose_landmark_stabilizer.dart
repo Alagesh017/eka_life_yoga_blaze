@@ -1,16 +1,31 @@
+import '../../performance/models/camera_performance_level.dart';
 import '../../yoga_practice/pose/pose_landmark.dart';
 
-/// Low-pass filter + short hold when MediaPipe drops or skips frames (reduces flicker).
+/// Low-pass filter + hold + step clamp for overlay only (eval pipeline stays raw).
 class PoseLandmarkStabilizer {
   PoseLandmarkStabilizer({
-    this.smoothAlpha = 0.42,
-    this.holdDuration = const Duration(milliseconds: 500),
+    this.smoothAlpha = 0.38,
+    this.holdDuration = const Duration(milliseconds: 480),
     this.visibilityMin = 0.25,
+    this.maxNormStep = 0.045,
   });
+
+  factory PoseLandmarkStabilizer.forBlazePerformance(CameraPerformanceLevel level) {
+    final lite = level == CameraPerformanceLevel.low;
+    return PoseLandmarkStabilizer(
+      smoothAlpha: lite ? 0.22 : 0.38,
+      holdDuration: lite
+          ? const Duration(milliseconds: 620)
+          : const Duration(milliseconds: 480),
+      visibilityMin: lite ? 0.18 : 0.25,
+      maxNormStep: lite ? 0.026 : 0.048,
+    );
+  }
 
   final double smoothAlpha;
   final Duration holdDuration;
   final double visibilityMin;
+  final double maxNormStep;
 
   List<PoseLandmark> _smoothed = const [];
   DateTime? _lastGoodAt;
@@ -45,9 +60,9 @@ class PoseLandmarkStabilizer {
       final a = smoothAlpha.clamp(0.05, 1.0);
       return PoseLandmark(
         index: i,
-        x: prev.x + (next.x - prev.x) * a,
-        y: prev.y + (next.y - prev.y) * a,
-        z: prev.z + (next.z - prev.z) * a,
+        x: _smoothAxis(prev.x, next.x, a),
+        y: _smoothAxis(prev.y, next.y, a),
+        z: _smoothAxis(prev.z, next.z, a),
         visibility: prev.visibility + (next.visibility - prev.visibility) * a,
         presence: prev.presence + (next.presence - prev.presence) * a,
       );
@@ -56,6 +71,16 @@ class PoseLandmarkStabilizer {
     _smoothed = out;
     _lastGoodAt = DateTime.now();
     return _smoothed;
+  }
+
+  double _smoothAxis(double prev, double next, double a) {
+    final delta = next - prev;
+    final step = maxNormStep.clamp(0.005, 0.2);
+    if (delta.abs() <= step) {
+      return prev + delta * a;
+    }
+    final capped = prev + delta.sign * step;
+    return prev + (capped - prev) * a;
   }
 
   void reset() {

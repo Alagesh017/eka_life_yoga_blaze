@@ -11,6 +11,7 @@ import '../../yoga/yoga_sequence/yoga_sequence_runtime.dart';
 import '../../yoga_practice/pose/pose_landmark.dart';
 import '../../yoga_practice/pose/pose_landmarker_service.dart';
 import '../../yoga_practice/settings/pose_model_from_performance.dart';
+import '../../performance/services/camera_performance_settings.dart';
 import '../camera/yoga_blaze_camera_bootstrap.dart';
 import '../camera/yoga_blaze_camera_ops.dart';
 import '../camera/yoga_blaze_pose_preview_stack.dart';
@@ -384,7 +385,8 @@ class _BlazeCameraLayerState extends State<_BlazeCameraLayer>
   String? _error;
   bool _ingestFrames = true;
   bool _pausedForLifecycle = false;
-  final _landmarkStabilizer = PoseLandmarkStabilizer();
+  late final PoseLandmarkStabilizer _landmarkStabilizer =
+      PoseLandmarkStabilizer.forBlazePerformance(CameraPerformanceSettings.load());
   double _previewAspect = 3 / 4;
 
   @override
@@ -574,6 +576,7 @@ class _BlazeCameraLayerState extends State<_BlazeCameraLayer>
     await Future<void>.delayed(const Duration(milliseconds: 350));
     _useFrontCamera = !_useFrontCamera;
     await YogaCameraPreference.saveUseFrontCamera(_useFrontCamera);
+    _landmarkStabilizer.reset();
     await _startCamera();
   }
 
