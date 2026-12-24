@@ -2,6 +2,7 @@ import '../../../app/core/config/globals.dart';
 
 const _kFrontKey = 'yoga_blaze_pref_use_front_camera';
 const _kCameraChosenKey = 'yoga_blaze_pref_camera_chosen';
+
 /// Extra horizontal flip on Android front [CameraPreview] when CameraX preview
 /// is *not* already selfie-mirrored (older devices). Default false — many phones
 /// already mirror like the stock camera app.

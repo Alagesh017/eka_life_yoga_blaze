@@ -15,6 +15,9 @@ class YogaPracticeVoice {
   int _lastSequenceStepSpoken = -1;
 
   static const Duration _minRepeatInterval = Duration(seconds: 9);
+  static const Duration _framingCooldown = Duration(seconds: 5);
+  DateTime? _lastFramingSpokenAt;
+  String _lastFramingKey = '';
   static const String formCoachDefault =
       'Refer to the image and do it correctly.';
 
@@ -101,6 +104,33 @@ class YogaPracticeVoice {
       if (label.isNotEmpty) return label;
     }
     return formCoachDefault;
+  }
+
+  /// Framing reminders — longer cooldown, no [stop] so coaching is not cut off.
+  Future<void> speakFramingReminder(
+    String text, {
+    required String dedupeKey,
+  }) async {
+    final trimmed = text.trim();
+    if (_disposed || trimmed.isEmpty) return;
+    await ensureReady();
+    final tts = _tts;
+    if (tts == null) return;
+
+    final now = DateTime.now();
+    if (dedupeKey == _lastFramingKey &&
+        _lastFramingSpokenAt != null &&
+        now.difference(_lastFramingSpokenAt!) < _framingCooldown) {
+      return;
+    }
+    _lastFramingKey = dedupeKey;
+    _lastFramingSpokenAt = now;
+
+    try {
+      await tts.speak(trimmed);
+    } catch (e) {
+      debugPrint('YogaPracticeVoice framing failed: $e');
+    }
   }
 
   Future<void> speakSequenceStep(int stepIndex) async {

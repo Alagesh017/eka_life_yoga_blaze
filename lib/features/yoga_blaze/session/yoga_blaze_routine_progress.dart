@@ -40,12 +40,13 @@ abstract final class YogaBlazeRoutineProgress {
       return false;
     }
 
-    final accuracy = (capturedAccuracy ?? math.max(
-      Calculation.maxAccuracy,
-      Calculation.accuracy,
-    )).toDouble();
-    final elapsed =
-        capturedElapsedTime ?? math.max(hold, 1);
+    final accuracy = (capturedAccuracy ??
+            math.max(
+              Calculation.maxAccuracy,
+              Calculation.accuracy,
+            ))
+        .toDouble();
+    final elapsed = capturedElapsedTime ?? math.max(hold, 1);
     final weight = Globals.sharedPreferences.getDouble('weight') ?? 70.0;
     final calories = (args.metValue * weight * hold) / 3600;
     final status = forceStatus ?? _statusForHold(hold, requiredSeconds);

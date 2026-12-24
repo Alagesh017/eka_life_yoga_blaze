@@ -162,6 +162,7 @@ class PoseLandmarkerPlugin :
                 if (activeSessions.decrementAndGet() <= 0) {
                     activeSessions.set(0)
                     engine.stop()
+                    YuvPipelineConfig.resetSession()
                 }
                 result.success(null)
             }
@@ -186,6 +187,50 @@ class PoseLandmarkerPlugin :
                 pendingFrameArgs.set(args as Map<String, Any?>)
                 scheduleFrameDrain()
                 result.success(null)
+            }
+            "setLowLightInferenceConfig" -> {
+                val map = call.arguments as? Map<*, *>
+                if (map != null) {
+                    LowLightPreprocessor.updateConfig(parseLowLightConfig(map))
+                }
+                result.success(null)
+            }
+            "resetLowLightAdaptiveState" -> {
+                LowLightPreprocessor.resetAdaptiveState()
+                result.success(null)
+            }
+            "getLowLightFrameStats" -> {
+                val s = LowLightPreprocessor.lastStats
+                result.success(
+                    mapOf(
+                        "meanLuma" to s.meanLuma.toDouble(),
+                        "preprocessMs" to s.preprocessMs,
+                        "appliedMode" to s.appliedMode.name,
+                        "adaptiveActive" to s.adaptiveActive,
+                    ),
+                )
+            }
+            "setYuvPipelineMode" -> {
+                val mode = call.argument<String>("mode")
+                YuvPipelineConfig.mode = when (mode) {
+                    "DIRECT_INFERENCE" -> YuvPipelineMode.DIRECT_INFERENCE
+                    else -> YuvPipelineMode.LEGACY_JPEG
+                }
+                result.success(null)
+            }
+            "resetYuvConversionBuffers" -> {
+                YuvPipelineConfig.resetSession()
+                result.success(null)
+            }
+            "getYuvPipelineStats" -> {
+                result.success(
+                    mapOf(
+                        "configuredMode" to YuvPipelineConfig.mode.name,
+                        "lastUsedMode" to YuvPipelineConfig.lastUsedMode.name,
+                        "lastConversionMs" to YuvPipelineConfig.lastConversionMs,
+                        "lastFallbackToLegacy" to YuvPipelineConfig.lastFallbackToLegacy,
+                    ),
+                )
             }
             else -> result.notImplemented()
         }
@@ -248,7 +293,7 @@ class PoseLandmarkerPlugin :
                         engine.emitDroppedFrame(ts)
                         return
                     }
-                    CameraImageConverter.yuv420ToBitmap(
+                    val yuv = InferenceBitmapFactory.fromYuv420(
                         width, height,
                         y, u, v,
                         (args["yRowStride"] as? Number)?.toInt() ?: width,
@@ -259,6 +304,13 @@ class PoseLandmarkerPlugin :
                         (args["vPixelStride"] as? Number)?.toInt() ?: 1,
                         rotation,
                     )
+                    engine.detect(
+                        yuv.bitmap,
+                        ts,
+                        fromYuvConversionPool = yuv.skipExtraScale,
+                        skipExtraScale = yuv.skipExtraScale,
+                    )
+                    return
                 }
                 else -> return
             }
@@ -267,6 +319,25 @@ class PoseLandmarkerPlugin :
             android.util.Log.e("PoseLandmarker", "frame failed", t)
             engine.emitDroppedFrame(ts)
         }
+    }
+
+    private fun parseLowLightConfig(map: Map<*, *>): LowLightInferenceConfig {
+        val modeRaw = map["mode"] as? String ?: "OFF"
+        val mode = try {
+            LowLightInferenceMode.valueOf(modeRaw)
+        } catch (_: IllegalArgumentException) {
+            LowLightInferenceMode.OFF
+        }
+        return LowLightInferenceConfig(
+            mode = mode,
+            gamma = (map["gamma"] as? Number)?.toFloat() ?: 1.12f,
+            brightnessOffset = (map["brightnessOffset"] as? Number)?.toFloat() ?: 0.05f,
+            contrast = (map["contrast"] as? Number)?.toFloat() ?: 1.10f,
+            darkEnterLuma = (map["darkEnterLuma"] as? Number)?.toFloat() ?: 0.28f,
+            darkExitLuma = (map["darkExitLuma"] as? Number)?.toFloat() ?: 0.36f,
+            maxGain = (map["maxGain"] as? Number)?.toFloat() ?: 1.30f,
+            tileGrid = (map["tileGrid"] as? Number)?.toInt() ?: 4,
+        )
     }
 
     companion object {

@@ -27,8 +27,7 @@ Future<void> runBackendYogaFromLandmarks({
     );
   }
 
-  final frameMeta =
-      PoseInferenceFrameRegistry.take(landmarkFrame.timestampMs);
+  final frameMeta = PoseInferenceFrameRegistry.take(landmarkFrame.timestampMs);
   if (frameMeta == null) {
     if (kDebugMode) {
       debugPrint(

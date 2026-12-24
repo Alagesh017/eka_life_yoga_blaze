@@ -51,8 +51,7 @@ class _YogaHoldTimerWidgetState extends State<YogaHoldTimerWidget> {
   @override
   Widget build(BuildContext context) {
     final remainingHoldTime = widget.requiredSeconds - _holdSeconds;
-    final progress =
-        (_holdSeconds / widget.requiredSeconds).clamp(0.0, 1.0);
+    final progress = (_holdSeconds / widget.requiredSeconds).clamp(0.0, 1.0);
     final showDone = remainingHoldTime <= 0;
     final hasProgress = _holdSeconds > 0;
 
@@ -103,9 +102,7 @@ class _YogaHoldTimerWidgetState extends State<YogaHoldTimerWidget> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
-                showDone
-                    ? Icons.check_circle
-                    : Icons.timer_outlined,
+                showDone ? Icons.check_circle : Icons.timer_outlined,
                 color: showDone
                     ? AppColors.green
                     : AppColors.white.withValues(
@@ -127,9 +124,7 @@ class _YogaHoldTimerWidgetState extends State<YogaHoldTimerWidget> {
               ),
               if (!showDone)
                 Text(
-                  _holdRunning
-                      ? 'left'
-                      : (hasProgress ? 'paused' : 'hold'),
+                  _holdRunning ? 'left' : (hasProgress ? 'paused' : 'hold'),
                   style: TextStyle(
                     color: AppColors.white.withValues(alpha: 0.7),
                     fontSize: 11,

@@ -12,6 +12,7 @@ import '../../yoga/camera_view/controllers/camera_view_controller.dart';
 import '../../yoga/camera_view/services/yoga_camera_launcher.dart';
 import '../../yoga/yoga_calculation/calculation.dart';
 import '../../home_screen/controller/home_controller.dart';
+import 'yoga_session_snapshot.dart';
 
 /// Logs yoga tries to activity (partial sessions), not only full completion.
 class YogaBlazeActivityLogger {
@@ -32,8 +33,7 @@ class YogaBlazeActivityLogger {
     final key = 'enter-${_sessionKey(args)}';
     if (_loggedEnterKeys.contains(key)) return;
 
-    if (!Get.isRegistered<CameraViewController>()) {
-    }
+    if (!Get.isRegistered<CameraViewController>()) {}
     if (!Get.isRegistered<CameraViewController>()) return;
 
     final userId = resolveYogaActivityUserId();
@@ -86,12 +86,12 @@ class YogaBlazeActivityLogger {
     required YogaExerciseLaunchArgs args,
     int? yogaId,
     bool force = false,
+    YogaSessionSnapshot? snapshot,
   }) async {
     final key = _sessionKey(args);
     if (!force && _loggedSessionKeys.contains(key)) return;
 
-    if (!Get.isRegistered<CameraViewController>()) {
-    }
+    if (!Get.isRegistered<CameraViewController>()) {}
     if (!Get.isRegistered<CameraViewController>()) return;
 
     final userId = resolveYogaActivityUserId();
@@ -100,17 +100,20 @@ class YogaBlazeActivityLogger {
     final resolvedYogaId =
         yogaId ?? args.yogaCodeId ?? args.yogaId ?? args.resolveYogaCodeId();
 
-    final elapsed = Calculation.timer.elapsed.inSeconds;
-    final peak = Calculation.maxAccuracy;
-    final live = Calculation.accuracy;
+    final elapsed =
+        snapshot?.holdSeconds ?? Calculation.timer.elapsed.inSeconds;
+    final peak = snapshot?.maxAccuracy ?? Calculation.maxAccuracy;
+    final live = snapshot?.liveAccuracy ?? Calculation.accuracy;
     final accuracy = math.max(peak, live);
 
     final holdTime = math.max(elapsed, 0);
+    final sessionElapsed = snapshot?.sessionElapsedSeconds ?? elapsed;
     final totalTime = math.max(
-      elapsed,
+      sessionElapsed,
       Calculation.timer.isRunning ? 1 : 0,
     );
-    final totalForPayload = math.max(totalTime, holdTime > 0 || accuracy > 0 ? 1 : 0);
+    final totalForPayload =
+        math.max(totalTime, holdTime > 0 || accuracy > 0 ? 1 : 0);
 
     final weight = Globals.sharedPreferences.getDouble('weight') ?? 70.0;
     final calories = (args.metValue * weight * holdTime) / 3600;

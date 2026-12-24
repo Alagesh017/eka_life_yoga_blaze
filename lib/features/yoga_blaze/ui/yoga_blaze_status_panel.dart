@@ -35,8 +35,7 @@ class YogaBlazeStatusPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final subLabel = YogaSequenceRuntime.isActiveSession
-        ? YogaSequenceRuntime.config
-            .stepTitle(Calculation.currentPoseIndex)
+        ? YogaSequenceRuntime.config.stepTitle(Calculation.currentPoseIndex)
         : 'Set $currentSet';
 
     final message = YogaBlazeEvalMessage.primary();
@@ -70,8 +69,7 @@ class YogaBlazeStatusPanel extends StatelessWidget {
               ),
             ],
           ),
-          padding:
-              const EdgeInsets.fromLTRB(20, 16, 96, 16),
+          padding: const EdgeInsets.fromLTRB(20, 16, 96, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

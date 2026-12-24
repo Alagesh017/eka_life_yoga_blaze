@@ -23,8 +23,8 @@ class YogaBlazeSequenceHoldRing extends StatelessWidget {
     final holdingStep =
         Calculation.accuracy >= Calculation.sequenceGoodAccuracyMin;
     final holdProgress = Calculation.sequenceStepHoldProgress;
-    final stepTitle = YogaSequenceRuntime.config
-        .stepTitle(Calculation.currentPoseIndex);
+    final stepTitle =
+        YogaSequenceRuntime.config.stepTitle(Calculation.currentPoseIndex);
 
     return Container(
       width: 100,

@@ -32,6 +32,8 @@ class YogaBlazeSessionAdvance {
     required int totalSets,
     required int requiredSeconds,
     bool skipHoldCheck = false,
+    bool skipRoutineMark = false,
+    Future<void> Function(BuildContext context)? onRoutineComplete,
   }) async {
     final hold = Calculation.timer.elapsed.inSeconds;
     if (!skipHoldCheck &&
@@ -57,37 +59,65 @@ class YogaBlazeSessionAdvance {
       yogaIndex: currentYogaIndex,
       yogaId: currentYogaId,
     );
-    await YogaBlazeRoutineProgress.markCurrentSet(
-      args: args,
-      currentYogaId: currentYogaId,
-      currentSet: currentSet,
-      totalSets: totalSets,
-    );
+    if (!skipRoutineMark) {
+      await YogaBlazeRoutineProgress.markCurrentSet(
+        args: args,
+        currentYogaId: currentYogaId,
+        currentSet: currentSet,
+        totalSets: totalSets,
+      );
+    }
 
     final nextIndex = currentYogaIndex + 1;
-    if (nextIndex >= args.allYogaNames.length) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Routine complete — great work!'),
-            duration: Duration(seconds: 3),
-          ),
-        );
+    await openPracticeAtYogaIndex(
+      context,
+      args: args,
+      targetIndex: nextIndex,
+      onRoutineComplete: onRoutineComplete,
+    );
+  }
+
+  static Future<void> goToPreviousYoga(
+    BuildContext context, {
+    required YogaExerciseLaunchArgs args,
+    required int previousYogaIndex,
+  }) async {
+    if (previousYogaIndex < 0) return;
+    await openPracticeAtYogaIndex(
+      context,
+      args: args,
+      targetIndex: previousYogaIndex,
+    );
+  }
+
+  static Future<void> openPracticeAtYogaIndex(
+    BuildContext context, {
+    required YogaExerciseLaunchArgs args,
+    required int targetIndex,
+    Future<void> Function(BuildContext context)? onRoutineComplete,
+  }) async {
+    if (targetIndex >= args.allYogaNames.length) {
+      if (!context.mounted) return;
+      if (onRoutineComplete != null) {
+        await onRoutineComplete(context);
+      } else {
         Navigator.of(context).pop();
       }
       return;
     }
 
-    final nextName = args.allYogaNames[nextIndex];
+    if (targetIndex < 0) return;
+
+    final yogaName = args.allYogaNames[targetIndex];
     final api = Get.find<CameraApiService>();
-    final yogaData = await api.getYogaDetailsByName(nextName);
-    final nextCodeId = yogaData?['yoga_code_id'] as int? ??
+    final yogaData = await api.getYogaDetailsByName(yogaName);
+    final codeId = yogaData?['yoga_code_id'] as int? ??
         yogaData?['id'] as int? ??
         args.yogaCodeId;
-    if (nextCodeId == null) {
+    if (codeId == null) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not load next yoga: $nextName')),
+          SnackBar(content: Text('Could not load yoga: $yogaName')),
         );
       }
       return;
@@ -99,14 +129,14 @@ class YogaBlazeSessionAdvance {
     }
     final calcCtrl = Get.find<CalculationController>();
     final result = await calcCtrl.getYogaLogicCode(
-      yogaCodeId: nextCodeId,
+      yogaCodeId: codeId,
       forceRefresh: true,
     );
     final code = result?['dartLogicCode']?.toString() ?? '';
     if (code.isEmpty) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to load yoga logic for next pose')),
+          const SnackBar(content: Text('Failed to load yoga logic')),
         );
       }
       return;
@@ -118,10 +148,9 @@ class YogaBlazeSessionAdvance {
       expectedHash: result?['expectedHash']?.toString() ?? '',
     );
 
-    final nextTitle =
-        yogaData?['title']?.toString().trim().isNotEmpty == true
-            ? yogaData!['title'].toString()
-            : nextName;
+    final title = yogaData?['title']?.toString().trim().isNotEmpty == true
+        ? yogaData!['title'].toString()
+        : yogaName;
     final imgRaw = yogaData?['imagePath'] ??
         yogaData?['image_url'] ??
         yogaData?['image_path'] ??
@@ -136,22 +165,23 @@ class YogaBlazeSessionAdvance {
     );
 
     final nextArgs = YogaExerciseLaunchArgs(
-      title: nextTitle,
+      title: title,
       imgPath: imgRaw?.toString() ?? args.imgPath,
-      metValue: (yogaData?['met_value'] ?? yogaData?['metValue'] ?? args.metValue)
-              is num
+      metValue: (yogaData?['met_value'] ??
+              yogaData?['metValue'] ??
+              args.metValue) is num
           ? ((yogaData?['met_value'] ?? yogaData?['metValue'] ?? args.metValue)
                   as num)
               .toDouble()
           : args.metValue,
       allYogaNames: args.allYogaNames,
       routineId: args.routineId,
-      yogaId: nextCodeId,
-      yogaCodeId: nextCodeId,
+      yogaId: codeId,
+      yogaCodeId: codeId,
       categoryId: args.categoryId,
       sets: args.sets,
       seconds: args.seconds,
-      initialYogaIndex: nextIndex,
+      initialYogaIndex: targetIndex,
       sequenceConfig: sequence,
     );
 
@@ -160,10 +190,10 @@ class YogaBlazeSessionAdvance {
       MaterialPageRoute(
         builder: (_) => YogaBlazePracticeScreen.fromLaunchArgs(
           nextArgs,
-          yogaCodeId: nextCodeId,
-          initialYogaIndex: nextIndex,
+          yogaCodeId: codeId,
+          initialYogaIndex: targetIndex,
           initialSet: 1,
-          initialYogaId: nextCodeId,
+          initialYogaId: codeId,
         ),
       ),
     );

@@ -50,8 +50,9 @@ class _YogaBlazeCameraPreviewState extends State<YogaBlazeCameraPreview> {
   static Size _contentSize(CameraValue value) {
     final ps = value.previewSize;
     if (ps != null && ps.width > 0 && ps.height > 0) {
-      final landscape = value.deviceOrientation == DeviceOrientation.landscapeLeft ||
-          value.deviceOrientation == DeviceOrientation.landscapeRight;
+      final landscape =
+          value.deviceOrientation == DeviceOrientation.landscapeLeft ||
+              value.deviceOrientation == DeviceOrientation.landscapeRight;
       return Size(
         landscape ? ps.width : ps.height,
         landscape ? ps.height : ps.width,

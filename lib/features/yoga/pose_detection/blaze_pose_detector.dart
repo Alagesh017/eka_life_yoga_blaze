@@ -12,6 +12,12 @@ import 'pose_compat.dart';
 ///
 /// Android: native MediaPipe PoseLandmarker + model file from assets (minSdk 29).
 /// iOS: not wired in Eka yet (avoid [flutter_pose_detection] minSdk 31 requirement).
+///
+/// Superseded by production [PoseLandmarkerService] (`com.dce.educer/pose`).
+@Deprecated(
+  'Production uses PoseLandmarkerService + PoseLandmarkerPlugin. '
+  'Do not use blaze_pose channel for new code.',
+)
 class BlazePoseDetector {
   BlazePoseDetector._();
 

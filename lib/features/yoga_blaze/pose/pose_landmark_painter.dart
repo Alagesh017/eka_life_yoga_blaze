@@ -3,8 +3,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../yoga_practice/pose/pose_landmark.dart';
+import '../coordinate/pose_overlay_coordinate_mapper.dart';
+import 'overlay_landmark_selection.dart';
 
-/// Dots overlay — matches [BoxFit.cover] landmark mapping.
+/// Major-joint dots + skeleton — [BoxFit.cover] mapping.
 class PoseLandmarkPainter extends CustomPainter {
   PoseLandmarkPainter({
     required this.landmarks,
@@ -14,6 +16,7 @@ class PoseLandmarkPainter extends CustomPainter {
     this.screenDotRadiusPx = 3.25,
     this.previewFitScale = 1.0,
     this.color = Colors.greenAccent,
+    this.lineWidth = 2.0,
   }) : super(repaint: landmarks);
 
   static const double defaultScreenDotRadiusPx = 3.25;
@@ -23,6 +26,8 @@ class PoseLandmarkPainter extends CustomPainter {
   final bool mirror;
   final double visibilityThreshold;
   final double screenDotRadiusPx;
+  final double lineWidth;
+
   /// How much [FittedBox] scales preview content to the stage (child → screen).
   final double previewFitScale;
   final Color color;
@@ -32,26 +37,50 @@ class PoseLandmarkPainter extends CustomPainter {
     final list = landmarks.value;
     if (list.isEmpty || size.isEmpty) return;
 
-    final coverScale = math.max(size.width / imageAspect, size.height);
-    if (coverScale <= 0) return;
-
-    final dw = imageAspect * coverScale;
-    final dh = coverScale;
-    final dx = (size.width - dw) / 2;
-    final dy = (size.height - dh) / 2;
+    final layout = PoseOverlayCoordinateMapper.coverLayout(
+      canvasSize: size,
+      imageAspect: imageAspect,
+    );
+    if (layout.coverScale <= 0) return;
 
     final fit = previewFitScale > 0.01 ? previewFitScale : 1.0;
     final radiusInChild = screenDotRadiusPx / fit;
+    final strokeInChild = lineWidth / fit;
+
+    Offset? pointAt(int index) {
+      if (index < 0 || index >= list.length) return null;
+      final l = list[index];
+      final conf = math.max(l.visibility, l.presence);
+      if (conf < visibilityThreshold) return null;
+      return PoseOverlayCoordinateMapper.normalizedToCanvas(
+        normalizedX: l.x,
+        normalizedY: l.y,
+        canvasSize: size,
+        imageAspect: imageAspect,
+        mirrorHorizontal: mirror,
+      );
+    }
+
+    final linePaint = Paint()
+      ..color = color.withValues(alpha: 0.85)
+      ..strokeWidth = strokeInChild
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    for (final (a, b) in OverlayLandmarkSelection.majorConnections) {
+      final pa = pointAt(a);
+      final pb = pointAt(b);
+      if (pa == null || pb == null) continue;
+      canvas.drawLine(pa, pb, linePaint);
+    }
 
     final fill = Paint()
       ..color = color
       ..style = PaintingStyle.fill;
 
-    for (final l in list) {
-      final conf = math.max(l.visibility, l.presence);
-      if (conf < visibilityThreshold) continue;
-      final nx = mirror ? 1.0 - l.x : l.x;
-      final p = Offset(dx + nx * dw, dy + l.y * dh);
+    for (final idx in OverlayLandmarkSelection.majorIndices) {
+      final p = pointAt(idx);
+      if (p == null) continue;
       canvas.drawCircle(p, radiusInChild, fill);
     }
   }
@@ -63,5 +92,6 @@ class PoseLandmarkPainter extends CustomPainter {
       oldDelegate.mirror != mirror ||
       oldDelegate.visibilityThreshold != visibilityThreshold ||
       oldDelegate.screenDotRadiusPx != screenDotRadiusPx ||
-      oldDelegate.previewFitScale != previewFitScale;
+      oldDelegate.previewFitScale != previewFitScale ||
+      oldDelegate.lineWidth != lineWidth;
 }

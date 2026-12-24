@@ -7,6 +7,9 @@ import '../../yoga/yoga_calculation/calculation.dart';
 import '../../yoga/yoga_sequence/yoga_sequence_runtime.dart';
 
 /// Lightweight UI state — updated only when pose eval changes (no periodic timers).
+///
+/// Superseded by [YogaBlazePracticeHud] + [YogaBlazeCoachScheduler] in production.
+@Deprecated('Unused in production practice screen.')
 class YogaBlazeSessionUiController extends ChangeNotifier {
   YogaBlazeSessionUiController({
     required this.title,

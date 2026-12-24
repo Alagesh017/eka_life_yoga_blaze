@@ -23,9 +23,7 @@ abstract final class YogaAngleEvalSmoother {
       _window.removeAt(0);
     }
 
-    final merged = _window.length == 1
-        ? raw
-        : _medianInput(_window);
+    final merged = _window.length == 1 ? raw : _medianInput(_window);
 
     final tolerated = _applyTolerance(merged, level);
     if (yogaAngleInputHasLimbData(tolerated)) {

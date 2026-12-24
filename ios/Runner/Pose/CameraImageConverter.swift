@@ -4,12 +4,11 @@ import UIKit
 
 enum CameraImageConverter {
 
-  static func bgraToUIImage(
+  static func makeCgImageFromBgra(
     width: Int,
     height: Int,
-    bytes: Data,
-    rotationDegrees: Int
-  ) throws -> UIImage {
+    bytes: Data
+  ) throws -> CGImage {
     let expected = width * height * 4
     guard bytes.count >= expected else {
       throw NSError(
@@ -51,7 +50,16 @@ enum CameraImageConverter {
         userInfo: [NSLocalizedDescriptionKey: "BGRA decode failed"]
       )
     }
+    return cgImage
+  }
 
+  static func bgraToUIImage(
+    width: Int,
+    height: Int,
+    bytes: Data,
+    rotationDegrees: Int
+  ) throws -> UIImage {
+    let cgImage = try makeCgImageFromBgra(width: width, height: height, bytes: bytes)
     var uiImage = UIImage(cgImage: cgImage)
     if rotationDegrees != 0 {
       uiImage = uiImage.rotated(byDegrees: rotationDegrees) ?? uiImage

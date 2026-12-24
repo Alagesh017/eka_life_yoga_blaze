@@ -13,13 +13,23 @@ final class PoseEngine: NSObject {
   private var lastTimestampMs: Int64 = -1
   private var submittedTimestampMs: Int64 = -1
 
+  private var inFlightImage: UIImage?
+  private var inFlightFromPool = false
+
   var onLandmarks: (([Double]) -> Void)?
   var onError: ((String) -> Void)?
+  var onPipelineIdle: (() -> Void)?
 
   var isRunning: Bool {
     stateLock.lock()
     defer { stateLock.unlock() }
     return running
+  }
+
+  var isInferenceInFlight: Bool {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    return inFlight
   }
 
   func initialize(modelPath: String, preferGpu: Bool) throws {
@@ -38,21 +48,15 @@ final class PoseEngine: NSObject {
       )
     }
 
-    if preferGpu {
-      landmarker = try? buildLandmarker(modelData: modelData, delegate: .gpu)
-      if landmarker == nil {
-        NSLog("[PoseEngine] GPU PoseLandmarker init failed; trying CPU")
-        landmarker = try buildLandmarker(modelData: modelData, delegate: .cpu)
-      }
-    } else {
-      landmarker = try buildLandmarker(modelData: modelData, delegate: .cpu)
-    }
+    // Match Android: MediaPipe runs on CPU for stability across devices.
+    _ = preferGpu
+    landmarker = try buildLandmarker(modelData: modelData, delegate: .cpu)
 
     if landmarker == nil {
       throw NSError(
         domain: "PoseEngine",
         code: 2,
-        userInfo: [NSLocalizedDescriptionKey: "Pose model failed to load (GPU and CPU)."]
+        userInfo: [NSLocalizedDescriptionKey: "Pose model failed to load (CPU)."]
       )
     }
   }
@@ -84,9 +88,9 @@ final class PoseEngine: NSObject {
     options.baseOptions = baseOptions
     options.runningMode = .liveStream
     options.numPoses = 1
-    options.minPoseDetectionConfidence = 0.5
-    options.minPosePresenceConfidence = 0.5
-    options.minTrackingConfidence = 0.5
+    options.minPoseDetectionConfidence = 0.55
+    options.minPosePresenceConfidence = 0.55
+    options.minTrackingConfidence = 0.65
     options.poseLandmarkerLiveStreamDelegate = self
 
     do {
@@ -111,6 +115,7 @@ final class PoseEngine: NSObject {
     running = false
     inFlight = false
     stateLock.unlock()
+    LowLightPreprocessor.resetAdaptiveState()
   }
 
   func dispose() {
@@ -118,11 +123,25 @@ final class PoseEngine: NSObject {
     running = false
     inFlight = false
     stateLock.unlock()
+    clearInFlightImage()
     landmarker = nil
     loadedModelPath = nil
   }
 
-  func detect(image: UIImage, timestampMs: Int64) {
+  func emitDroppedFrame(timestampMs: Int64) {
+    stateLock.lock()
+    let active = running
+    stateLock.unlock()
+    guard active else { return }
+    onLandmarks?([Double(timestampMs)])
+  }
+
+  func detect(
+    image: UIImage,
+    timestampMs: Int64,
+    fromInferencePool: Bool = false,
+    skipExtraScale: Bool = false
+  ) {
     stateLock.lock()
     let canRun = running && landmarker != nil
     if canRun && inFlight {
@@ -138,6 +157,7 @@ final class PoseEngine: NSObject {
     if canRun {
       lastTimestampMs = timestampMs
       submittedTimestampMs = timestampMs
+      clearInFlightImageLocked()
       inFlight = true
     }
     let marker = landmarker
@@ -145,25 +165,71 @@ final class PoseEngine: NSObject {
 
     guard canRun, let marker else { return }
 
+    var forInference: UIImage
+    if skipExtraScale {
+      forInference = image
+    } else {
+      forInference = scaleForInference(image) ?? image
+    }
+    if !fromInferencePool {
+      forInference = LowLightPreprocessor.renderAndProcess(image: forInference) ?? forInference
+    }
+
+    stateLock.lock()
+    inFlightImage = forInference
+    inFlightFromPool = fromInferencePool
+    stateLock.unlock()
+
     do {
-      let mpImage = try MPImage(uiImage: image)
+      let mpImage = try MPImage(uiImage: forInference)
       try marker.detectAsync(image: mpImage, timestampInMilliseconds: Int(timestampMs))
     } catch {
       stateLock.lock()
       inFlight = false
       stateLock.unlock()
+      clearInFlightImage()
       onError?(error.localizedDescription)
+      onPipelineIdle?()
     }
   }
 
-  private func emitDroppedFrame(timestampMs: Int64) {
-    onLandmarks?([Double(timestampMs)])
+  private func scaleForInference(_ image: UIImage, maxSide: Int = 480) -> UIImage? {
+    let w = image.size.width
+    let h = image.size.height
+    let longSide = max(w, h)
+    if longSide <= CGFloat(maxSide) { return image }
+    let scale = CGFloat(maxSide) / longSide
+    let nw = max(1, Int((w * scale).rounded()))
+    let nh = max(1, Int((h * scale).rounded()))
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let renderer = UIGraphicsImageRenderer(size: CGSize(width: nw, height: nh), format: format)
+    return renderer.image { _ in
+      image.draw(in: CGRect(x: 0, y: 0, width: nw, height: nh))
+    }
+  }
+
+  private func clearInFlightImage() {
+    stateLock.lock()
+    clearInFlightImageLocked()
+    stateLock.unlock()
+  }
+
+  private func clearInFlightImageLocked() {
+    inFlightImage = nil
+    inFlightFromPool = false
   }
 
   private func handleResult(_ result: PoseLandmarkerResult, timestampMs: Int) {
+    defer {
+      clearInFlightImage()
+      onPipelineIdle?()
+    }
+
     stateLock.lock()
     let shouldEmit = running
-    let ts = Double(timestampMs > 0 ? timestampMs : submittedTimestampMs)
+    inFlight = false
+    let ts = Double(timestampMs > 0 ? timestampMs : Int(submittedTimestampMs))
     stateLock.unlock()
 
     guard shouldEmit else { return }
@@ -196,15 +262,23 @@ extension PoseEngine: PoseLandmarkerLiveStreamDelegate {
     timestampInMilliseconds: Int,
     error: Error?
   ) {
-    stateLock.lock()
-    inFlight = false
-    stateLock.unlock()
-
     if let error = error {
+      stateLock.lock()
+      inFlight = false
+      stateLock.unlock()
+      clearInFlightImage()
       onError?(error.localizedDescription)
+      onPipelineIdle?()
       return
     }
-    guard let result else { return }
+    guard let result else {
+      stateLock.lock()
+      inFlight = false
+      stateLock.unlock()
+      clearInFlightImage()
+      onPipelineIdle?()
+      return
+    }
     handleResult(result, timestampInMilliseconds: timestampInMilliseconds)
   }
 }

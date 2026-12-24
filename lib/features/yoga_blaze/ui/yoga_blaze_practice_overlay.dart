@@ -12,6 +12,9 @@ import 'yoga_balloon_pop_widget.dart';
 import 'yoga_hold_timer_widget.dart';
 import 'yoga_pose_reference_image.dart';
 
+/// Alternate HUD layout — not wired to [YogaBlazePracticeScreen] (uses [YogaBlazePracticeHud]).
+@Deprecated(
+    'Unused in production. Use yoga_blaze_practice_hud.dart / YogaBlazeLiteHud.')
 class YogaBlazePracticeOverlay extends StatelessWidget {
   const YogaBlazePracticeOverlay({
     super.key,
@@ -174,8 +177,7 @@ class _StatusHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final subLabel = YogaSequenceRuntime.isActiveSession
-        ? YogaSequenceRuntime.config
-            .stepTitle(Calculation.currentPoseIndex)
+        ? YogaSequenceRuntime.config.stepTitle(Calculation.currentPoseIndex)
         : 'Set ${session.currentSet}';
 
     return Stack(

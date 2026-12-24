@@ -34,15 +34,15 @@ class YogaBlazeCameraOps {
       final cams = await YogaBlazeCameraBootstrap.cameras();
       if (cams.isEmpty) return null;
 
-      final lens = useFrontCamera
-          ? CameraLensDirection.front
-          : CameraLensDirection.back;
+      final lens =
+          useFrontCamera ? CameraLensDirection.front : CameraLensDirection.back;
       final description = cams.firstWhere(
         (c) => c.lensDirection == lens,
         orElse: () => cams.first,
       );
 
-      final preset = AndroidCameraTuning.resolutionForLens(description.lensDirection);
+      final preset =
+          AndroidCameraTuning.resolutionForLens(description.lensDirection);
       final format = AndroidCameraTuning.imageFormatGroup;
 
       final controller = CameraController(
@@ -64,7 +64,9 @@ class YogaBlazeCameraOps {
       }
 
       Object? streamError;
-      for (var attempt = 0; attempt < AndroidCameraTuning.imageStreamRetryAttempts; attempt++) {
+      for (var attempt = 0;
+          attempt < AndroidCameraTuning.imageStreamRetryAttempts;
+          attempt++) {
         try {
           await controller.startImageStream(onFrame);
           streamError = null;
@@ -122,8 +124,7 @@ class YogaBlazeCameraOps {
     });
   }
 
-  static ImageFormatGroup get previewFormat =>
-      Platform.isAndroid
-          ? AndroidCameraTuning.imageFormatGroup
-          : PoseLandmarkerService.preferredImageFormat;
+  static ImageFormatGroup get previewFormat => Platform.isAndroid
+      ? AndroidCameraTuning.imageFormatGroup
+      : PoseLandmarkerService.preferredImageFormat;
 }

@@ -1,36 +1,93 @@
 import '../../performance/models/camera_performance_level.dart';
 import '../../yoga_practice/pose/pose_landmark.dart';
+import '../pose/overlay_landmark_mode.dart';
 
-/// Low-pass filter + hold + step clamp for overlay only (eval pipeline stays raw).
+/// Overlay landmark delivery — [OverlayLandmarkMode.responsive] in production.
+///
+/// Evaluation uses [EvalLandmarkStabilizer] separately (raw by default).
 class PoseLandmarkStabilizer {
   PoseLandmarkStabilizer({
+    this.mode = OverlayLandmarkMode.responsive,
     this.smoothAlpha = 0.38,
     this.holdDuration = const Duration(milliseconds: 480),
     this.visibilityMin = 0.25,
     this.maxNormStep = 0.045,
+    this.responsiveVisibilityMin = 0.20,
+    this.responsiveBriefHoldMs = 120,
   });
 
-  factory PoseLandmarkStabilizer.forBlazePerformance(CameraPerformanceLevel level) {
+  factory PoseLandmarkStabilizer.forBlazePerformance(
+    CameraPerformanceLevel level, {
+    OverlayLandmarkMode? mode,
+  }) {
     final lite = level == CameraPerformanceLevel.low;
     return PoseLandmarkStabilizer(
+      mode: mode ?? OverlayLandmarkConfig.load(),
       smoothAlpha: lite ? 0.22 : 0.38,
       holdDuration: lite
           ? const Duration(milliseconds: 620)
           : const Duration(milliseconds: 480),
       visibilityMin: lite ? 0.18 : 0.25,
       maxNormStep: lite ? 0.026 : 0.048,
+      responsiveVisibilityMin: lite ? 0.18 : 0.20,
     );
   }
+
+  OverlayLandmarkMode mode;
 
   final double smoothAlpha;
   final Duration holdDuration;
   final double visibilityMin;
   final double maxNormStep;
+  final double responsiveVisibilityMin;
+  final int responsiveBriefHoldMs;
 
   List<PoseLandmark> _smoothed = const [];
   DateTime? _lastGoodAt;
 
   List<PoseLandmark> process(PoseLandmarkFrame frame) {
+    if (mode == OverlayLandmarkMode.responsive) {
+      return _processResponsive(frame);
+    }
+    return _processStabilized(frame);
+  }
+
+  /// Direct coordinates — confidence filter only, no temporal smoothing.
+  List<PoseLandmark> _processResponsive(PoseLandmarkFrame frame) {
+    final raw = frame.landmarks;
+    if (raw.isEmpty) {
+      if (_smoothed.isNotEmpty &&
+          _lastGoodAt != null &&
+          DateTime.now().difference(_lastGoodAt!).inMilliseconds <
+              responsiveBriefHoldMs) {
+        return _smoothed;
+      }
+      _smoothed = const [];
+      _lastGoodAt = null;
+      return const [];
+    }
+
+    final out = _sparseToFull(raw);
+    for (var i = 0; i < out.length; i++) {
+      final l = out[i];
+      final vis = l.visibility > l.presence ? l.visibility : l.presence;
+      if (vis < responsiveVisibilityMin) {
+        out[i] = PoseLandmark(
+          index: i,
+          x: l.x,
+          y: l.y,
+          z: l.z,
+          visibility: 0,
+          presence: 0,
+        );
+      }
+    }
+    _smoothed = out;
+    _lastGoodAt = DateTime.now();
+    return out;
+  }
+
+  List<PoseLandmark> _processStabilized(PoseLandmarkFrame frame) {
     final raw = frame.landmarks;
     if (raw.isEmpty) {
       if (_smoothed.isNotEmpty &&
@@ -54,7 +111,8 @@ class PoseLandmarkStabilizer {
       final prev = _smoothed[i];
       final next = byIndex[i];
       if (next == null) return prev;
-      final vis = next.visibility > next.presence ? next.visibility : next.presence;
+      final vis =
+          next.visibility > next.presence ? next.visibility : next.presence;
       if (vis < visibilityMin) return prev;
 
       final a = smoothAlpha.clamp(0.05, 1.0);
@@ -103,8 +161,7 @@ class PoseLandmarkStabilizer {
     );
     for (var i = 0; i < raw.length; i++) {
       final l = raw[i];
-      final idx =
-          l.index >= 0 && l.index < kPoseLandmarkCount ? l.index : i;
+      final idx = l.index >= 0 && l.index < kPoseLandmarkCount ? l.index : i;
       if (idx < kPoseLandmarkCount) {
         out[idx] = l.copyWithIndex(idx);
       }

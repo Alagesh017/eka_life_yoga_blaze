@@ -14,6 +14,12 @@
 		E1A100011CF9000F007C117D /* CameraImageConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A100021CF9000F007C117D /* CameraImageConverter.swift */; };
 		E1A100031CF9000F007C117D /* PoseEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A100041CF9000F007C117D /* PoseEngine.swift */; };
 		E1A100051CF9000F007C117D /* PoseLandmarkerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A100061CF9000F007C117D /* PoseLandmarkerPlugin.swift */; };
+		E1A200011CF9000F007C117D /* LowLightInferenceConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A200021CF9000F007C117D /* LowLightInferenceConfig.swift */; };
+		E1A200031CF9000F007C117D /* LowLightAdaptiveGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A200041CF9000F007C117D /* LowLightAdaptiveGate.swift */; };
+		E1A200051CF9000F007C117D /* LowLightPreprocessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A200061CF9000F007C117D /* LowLightPreprocessor.swift */; };
+		E1A200071CF9000F007C117D /* InferenceBufferPool.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A200081CF9000F007C117D /* InferenceBufferPool.swift */; };
+		E1A200091CF9000F007C117D /* BgraInferencePipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A2000A1CF9000F007C117D /* BgraInferencePipeline.swift */; };
+		E1A2000B1CF9000F007C117D /* InferencePipelineConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A2000C1CF9000F007C117D /* InferencePipelineConfig.swift */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
@@ -53,6 +59,12 @@
 		E1A100021CF9000F007C117D /* CameraImageConverter.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CameraImageConverter.swift; sourceTree = "<group>"; };
 		E1A100041CF9000F007C117D /* PoseEngine.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PoseEngine.swift; sourceTree = "<group>"; };
 		E1A100061CF9000F007C117D /* PoseLandmarkerPlugin.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PoseLandmarkerPlugin.swift; sourceTree = "<group>"; };
+		E1A200021CF9000F007C117D /* LowLightInferenceConfig.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LowLightInferenceConfig.swift; sourceTree = "<group>"; };
+		E1A200041CF9000F007C117D /* LowLightAdaptiveGate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LowLightAdaptiveGate.swift; sourceTree = "<group>"; };
+		E1A200061CF9000F007C117D /* LowLightPreprocessor.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LowLightPreprocessor.swift; sourceTree = "<group>"; };
+		E1A200081CF9000F007C117D /* InferenceBufferPool.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InferenceBufferPool.swift; sourceTree = "<group>"; };
+		E1A2000A1CF9000F007C117D /* BgraInferencePipeline.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BgraInferencePipeline.swift; sourceTree = "<group>"; };
+		E1A2000C1CF9000F007C117D /* InferencePipelineConfig.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InferencePipelineConfig.swift; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Debug.xcconfig; path = Flutter/Debug.xcconfig; sourceTree = "<group>"; };
 		9740EEB31CF90195004384FC /* Generated.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Generated.xcconfig; path = Flutter/Generated.xcconfig; sourceTree = "<group>"; };
@@ -116,6 +128,12 @@
 			isa = PBXGroup;
 			children = (
 				E1A100021CF9000F007C117D /* CameraImageConverter.swift */,
+				E1A2000A1CF9000F007C117D /* BgraInferencePipeline.swift */,
+				E1A200081CF9000F007C117D /* InferenceBufferPool.swift */,
+				E1A2000C1CF9000F007C117D /* InferencePipelineConfig.swift */,
+				E1A200041CF9000F007C117D /* LowLightAdaptiveGate.swift */,
+				E1A200021CF9000F007C117D /* LowLightInferenceConfig.swift */,
+				E1A200061CF9000F007C117D /* LowLightPreprocessor.swift */,
 				E1A100041CF9000F007C117D /* PoseEngine.swift */,
 				E1A100061CF9000F007C117D /* PoseLandmarkerPlugin.swift */,
 			);
@@ -288,6 +306,12 @@
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				E1A100011CF9000F007C117D /* CameraImageConverter.swift in Sources */,
+				E1A200091CF9000F007C117D /* BgraInferencePipeline.swift in Sources */,
+				E1A200071CF9000F007C117D /* InferenceBufferPool.swift in Sources */,
+				E1A2000B1CF9000F007C117D /* InferencePipelineConfig.swift in Sources */,
+				E1A200031CF9000F007C117D /* LowLightAdaptiveGate.swift in Sources */,
+				E1A200011CF9000F007C117D /* LowLightInferenceConfig.swift in Sources */,
+				E1A200051CF9000F007C117D /* LowLightPreprocessor.swift in Sources */,
 				E1A100031CF9000F007C117D /* PoseEngine.swift in Sources */,
 				E1A100051CF9000F007C117D /* PoseLandmarkerPlugin.swift in Sources */,
 			);

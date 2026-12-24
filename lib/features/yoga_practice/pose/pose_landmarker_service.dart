@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
@@ -10,9 +11,28 @@ import '../settings/pose_model_from_performance.dart';
 import 'pose_inference_frame.dart';
 import 'pose_landmark.dart';
 
+/// Owns copied plane bytes for one frame submitted to native pose inference.
+class PreparedCameraFrame {
+  PreparedCameraFrame({
+    required this.args,
+    required this.metadata,
+  });
+
+  final Map<String, dynamic> args;
+  final PoseFrameMetadata metadata;
+}
+
 /// Async MediaPipe pipeline (worker thread + event stream). Same pattern as the
 /// reference [mediapipe_lbaze] app for lower UI lag.
+///
+/// Singleton: native plugin is process-wide. [retainPracticeSession] must be
+/// called synchronously from `initState` before the prior route's `dispose` when
+/// using `pushReplacement` between yoga poses.
 class PoseLandmarkerService {
+  static final PoseLandmarkerService instance = PoseLandmarkerService._();
+  factory PoseLandmarkerService() => instance;
+  PoseLandmarkerService._();
+
   static const MethodChannel _method = MethodChannel('com.dce.educer/pose');
   static const EventChannel _events = EventChannel('com.dce.educer/pose/events');
 
@@ -24,6 +44,31 @@ class PoseLandmarkerService {
 
   bool _frameBusy = false;
   String? _loadedAsset;
+  bool _nativeRunning = false;
+  int _practiceSessions = 0;
+
+  int get practiceSessionCount => _practiceSessions;
+
+  /// Synchronous retain before async camera boot (next-yoga handoff).
+  void retainPracticeSession() {
+    _practiceSessions++;
+  }
+
+  /// Release one practice screen. Default: [stop] only when last session ends.
+  Future<void> releasePracticeSession({bool tearDownNative = false}) async {
+    if (_practiceSessions <= 0) {
+      _practiceSessions = 0;
+      return;
+    }
+    _practiceSessions--;
+    if (_practiceSessions > 0) return;
+
+    if (tearDownNative) {
+      await dispose();
+    } else {
+      await stop();
+    }
+  }
 
   Future<bool> requestCameraPermission() async =>
       (await _method.invokeMethod<bool>('requestCameraPermission')) ?? false;
@@ -60,11 +105,31 @@ class PoseLandmarkerService {
     return file.path;
   }
 
-  Future<void> start() => _method.invokeMethod('start');
-  Future<void> stop() => _method.invokeMethod('stop');
+  Future<void> ensureNativePipelineStarted([
+    PoseModelSelection? selection,
+  ]) async {
+    await initialize(selection);
+    if (_nativeRunning) return;
+    await _method.invokeMethod('start');
+    _nativeRunning = true;
+  }
+
+  Future<void> start() async {
+    if (_nativeRunning) return;
+    await _method.invokeMethod('start');
+    _nativeRunning = true;
+  }
+
+  Future<void> stop() async {
+    if (!_nativeRunning) return;
+    await _method.invokeMethod('stop');
+    _nativeRunning = false;
+  }
+
   Future<void> dispose() async {
     await _method.invokeMethod('dispose');
     _loadedAsset = null;
+    _nativeRunning = false;
   }
 
   /// Submit a [CameraPoseFrame] from [CameraView] without blocking on detection.
@@ -133,24 +198,20 @@ class PoseLandmarkerService {
   /// Camera plane memory is only valid for the duration of the frame callback.
   static Uint8List _copyBytes(Uint8List source) => Uint8List.fromList(source);
 
-  void processCameraFrame(
+  /// Copies plane bytes into a [PreparedCameraFrame] safe to submit after the callback.
+  PreparedCameraFrame? prepareCameraFrame(
     CameraImage image, {
     required int rotation,
     required bool isBgra,
     required CameraLensDirection lensDirection,
   }) {
-    if (_frameBusy) return;
-    _frameBusy = true;
-
     final timestampMs = DateTime.now().millisecondsSinceEpoch;
-    PoseInferenceFrameRegistry.register(
-      PoseFrameMetadata(
-        timestampMs: timestampMs,
-        bufferWidth: image.width,
-        bufferHeight: image.height,
-        rotationDegrees: rotation,
-        lensDirection: lensDirection,
-      ),
+    final metadata = PoseFrameMetadata(
+      timestampMs: timestampMs,
+      bufferWidth: image.width,
+      bufferHeight: image.height,
+      rotationDegrees: rotation,
+      lensDirection: lensDirection,
     );
 
     final args = <String, dynamic>{
@@ -175,15 +236,70 @@ class PoseLandmarkerService {
       args['uPixelStride'] = image.planes[1].bytesPerPixel ?? 1;
       args['vPixelStride'] = image.planes[2].bytesPerPixel ?? 1;
     } else {
-      _frameBusy = false;
-      return;
+      return null;
     }
 
-    _method.invokeMethod('processCameraFrame', args).whenComplete(() {
+    return PreparedCameraFrame(args: args, metadata: metadata);
+  }
+
+  Future<void> submitPreparedFrame(PreparedCameraFrame prepared) async {
+    if (_frameBusy) return;
+    _frameBusy = true;
+    PoseInferenceFrameRegistry.register(prepared.metadata);
+    try {
+      await _method.invokeMethod('processCameraFrame', prepared.args);
+    } finally {
       _frameBusy = false;
-    });
+    }
+  }
+
+  void processCameraFrame(
+    CameraImage image, {
+    required int rotation,
+    required bool isBgra,
+    required CameraLensDirection lensDirection,
+  }) {
+    if (_frameBusy) return;
+    final prepared = prepareCameraFrame(
+      image,
+      rotation: rotation,
+      isBgra: isBgra,
+      lensDirection: lensDirection,
+    );
+    if (prepared == null) return;
+    unawaited(submitPreparedFrame(prepared));
   }
 
   static ImageFormatGroup get preferredImageFormat =>
       Platform.isAndroid ? ImageFormatGroup.yuv420 : ImageFormatGroup.bgra8888;
+
+  Future<void> applyLowLightInferenceConfig(
+    Map<String, dynamic> config,
+  ) async {
+    await _method.invokeMethod('setLowLightInferenceConfig', config);
+  }
+
+  Future<void> resetLowLightAdaptiveState() async {
+    await _method.invokeMethod('resetLowLightAdaptiveState');
+  }
+
+  Future<Map<String, dynamic>?> readLowLightFrameStats() async {
+    final raw = await _method.invokeMethod<Object?>('getLowLightFrameStats');
+    if (raw is! Map) return null;
+    return Map<String, dynamic>.from(raw);
+  }
+
+  Future<void> applyYuvPipelineMode(String nativeModeName) async {
+    await _method.invokeMethod('setYuvPipelineMode', {'mode': nativeModeName});
+  }
+
+  Future<void> resetYuvConversionBuffers() async {
+    await _method.invokeMethod('resetYuvConversionBuffers');
+  }
+
+  Future<Map<String, dynamic>?> readYuvPipelineStats() async {
+    final raw = await _method.invokeMethod<Object?>('getYuvPipelineStats');
+    if (raw is! Map) return null;
+    return Map<String, dynamic>.from(raw);
+  }
 }

@@ -112,8 +112,8 @@ class _YogaBalloonPopWidgetState extends State<YogaBalloonPopWidget>
                           color: Colors.black.withValues(alpha: 0.6),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                child: const Text(
-                  '🤚 Right wrist to pop!',
+                        child: const Text(
+                          '🤚 Right wrist to pop!',
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 10,

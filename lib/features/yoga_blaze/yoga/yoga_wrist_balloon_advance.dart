@@ -37,15 +37,13 @@ class YogaWristBalloonAdvance {
   static Offset _wristGlobal(int x, int y, GlobalKey previewKey) {
     if (x == 0 && y == 0) return Offset.zero;
     final local = Offset(x.toDouble(), y.toDouble());
-    final preview =
-        previewKey.currentContext?.findRenderObject() as RenderBox?;
+    final preview = previewKey.currentContext?.findRenderObject() as RenderBox?;
     if (preview == null || !preview.hasSize) return local;
     return preview.localToGlobal(local);
   }
 
   static Offset? _balloonGlobalCenter(GlobalKey balloonKey) {
-    final box =
-        balloonKey.currentContext?.findRenderObject() as RenderBox?;
+    final box = balloonKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return null;
     final pos = box.localToGlobal(Offset.zero);
     return Offset(

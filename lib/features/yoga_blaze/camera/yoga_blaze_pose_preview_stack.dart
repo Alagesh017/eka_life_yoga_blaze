@@ -2,10 +2,13 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../yoga_practice/pose/pose_landmark.dart';
+import '../coordinate/coordinate_debug_flags.dart';
+import '../debug/coordinate_alignment_debug_painter.dart';
 import '../pose/pose_landmark_painter.dart';
 import '../settings/yoga_camera_preference.dart';
 
@@ -71,8 +74,7 @@ class YogaBlazePosePreviewStack extends StatelessWidget {
                   )
                 : 1.0;
 
-            Widget camera =
-                RepaintBoundary(child: CameraPreview(controller));
+            Widget camera = RepaintBoundary(child: CameraPreview(controller));
             if (flipPreviewOnly) {
               camera = Transform(
                 alignment: Alignment.center,
@@ -97,6 +99,12 @@ class YogaBlazePosePreviewStack extends StatelessWidget {
                         previewFitScale: fitScale,
                         color: Colors.greenAccent,
                       ),
+                      foregroundPainter: CoordinateDebugFlags.enabled
+                          ? CoordinateAlignmentDebugPainter(
+                              imageAspect: imageAspect,
+                              mirror: mirrorDots,
+                            )
+                          : null,
                     ),
                   ),
                 ),

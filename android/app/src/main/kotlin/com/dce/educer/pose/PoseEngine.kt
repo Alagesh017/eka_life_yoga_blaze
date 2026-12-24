@@ -39,6 +39,9 @@ class PoseEngine(
     @Volatile
     private var inFlightBitmap: Bitmap? = null
 
+    @Volatile
+    private var inFlightBitmapFromYuvPool = false
+
     var onLandmarks: ((DoubleArray) -> Unit)? = null
     var onError: ((String) -> Unit)? = null
     var onPipelineIdle: (() -> Unit)? = null
@@ -128,6 +131,7 @@ class PoseEngine(
     fun stop() {
         running = false
         inFlight = false
+        LowLightPreprocessor.resetAdaptiveState()
     }
 
     fun dispose() {
@@ -141,10 +145,22 @@ class PoseEngine(
     private fun recycleInFlightBitmap() {
         val bmp = inFlightBitmap
         inFlightBitmap = null
-        if (bmp != null && !bmp.isRecycled) bmp.recycle()
+        val fromPool = inFlightBitmapFromYuvPool
+        inFlightBitmapFromYuvPool = false
+        if (bmp == null || bmp.isRecycled) return
+        if (fromPool) {
+            // Reusable inference buffer — do not recycle.
+            return
+        }
+        bmp.recycle()
     }
 
-    fun detect(bitmap: Bitmap, timestampMs: Long) {
+    fun detect(
+        bitmap: Bitmap,
+        timestampMs: Long,
+        fromYuvConversionPool: Boolean = false,
+        skipExtraScale: Boolean = false,
+    ) {
         if (!running || landmarker == null) {
             if (!bitmap.isRecycled) bitmap.recycle()
             return
@@ -163,9 +179,17 @@ class PoseEngine(
         // Prior LIVE_STREAM frame finished; release its bitmap before submitting the next.
         recycleInFlightBitmap()
         inFlight = true
-        val forInference = scaleForInference(bitmap)
-        if (forInference !== bitmap && !bitmap.isRecycled) bitmap.recycle()
+        val forInference = if (skipExtraScale) {
+            bitmap
+        } else {
+            scaleForInference(bitmap)
+        }
+        if (!skipExtraScale && forInference !== bitmap && !bitmap.isRecycled) {
+            bitmap.recycle()
+        }
+        LowLightPreprocessor.processInPlace(forInference)
         inFlightBitmap = forInference
+        inFlightBitmapFromYuvPool = fromYuvConversionPool
         try {
             val mpImage = BitmapImageBuilder(forInference).build()
             landmarker?.detectAsync(mpImage, timestampMs)

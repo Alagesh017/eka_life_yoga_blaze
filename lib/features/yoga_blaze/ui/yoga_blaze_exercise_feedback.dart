@@ -22,14 +22,13 @@ class YogaBlazeExerciseFeedback {
     required double accuracy,
     required int requiredSeconds,
   }) {
-    final hold = Calculation.timer.isRunning
-        ? Calculation.timer.elapsed.inSeconds
-        : 0;
+    final hold =
+        Calculation.timer.isRunning ? Calculation.timer.elapsed.inSeconds : 0;
     final beyond = hold > requiredSeconds;
 
     if (YogaSequenceRuntime.isActiveSession) {
-      final stepName = YogaSequenceRuntime.config
-          .stepTitle(Calculation.currentPoseIndex);
+      final stepName =
+          YogaSequenceRuntime.config.stepTitle(Calculation.currentPoseIndex);
       final stepLabel =
           'Step ${Calculation.currentPoseIndex + 1} of ${Calculation.totalSteps}';
       final seqMin = Calculation.sequenceGoodAccuracyMin;
@@ -63,8 +62,7 @@ class YogaBlazeExerciseFeedback {
     Color color = AppColors.red;
 
     if (beyond && accuracy >= 65) {
-      headline =
-          '\u{1F31F} Holding strong! +${hold - requiredSeconds}s extra';
+      headline = '\u{1F31F} Holding strong! +${hold - requiredSeconds}s extra';
       subtitle = 'Excellent';
       icon = Icons.stars;
       color = AppColors.purple;

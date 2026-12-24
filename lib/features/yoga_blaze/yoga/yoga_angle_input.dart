@@ -85,8 +85,7 @@ class YogaAngleInput {
   ) {
     if (xAxisData.length != 33 || yAxisData.length != 33) return empty;
 
-    Offset p(int i) =>
-        Offset(xAxisData[i].toDouble(), yAxisData[i].toDouble());
+    Offset p(int i) => Offset(xAxisData[i].toDouble(), yAxisData[i].toDouble());
 
     return _fromOffsets(
       leftElbow: p(13),
@@ -246,43 +245,28 @@ class YogaAngleInput {
     final isRightHandAboveNose = rightWristY < noseY;
 
     return YogaAngleInput(
-      elbowShoulderHipLeft:
-          _mlKitAngle(leftElbow, leftShoulder, leftHip),
-      elbowShoulderHipRight:
-          _mlKitAngle(rightElbow, rightShoulder, rightHip),
-      shoulderElbowHipLeft:
-          _mlKitAngle(leftShoulder, leftElbow, leftHip),
-      shoulderElbowHipRight:
-          _mlKitAngle(rightShoulder, rightElbow, rightHip),
-      shoulderElbowWristLeft:
-          _mlKitAngle(leftShoulder, leftElbow, leftWrist),
+      elbowShoulderHipLeft: _mlKitAngle(leftElbow, leftShoulder, leftHip),
+      elbowShoulderHipRight: _mlKitAngle(rightElbow, rightShoulder, rightHip),
+      shoulderElbowHipLeft: _mlKitAngle(leftShoulder, leftElbow, leftHip),
+      shoulderElbowHipRight: _mlKitAngle(rightShoulder, rightElbow, rightHip),
+      shoulderElbowWristLeft: _mlKitAngle(leftShoulder, leftElbow, leftWrist),
       shoulderElbowWristRight:
           _mlKitAngle(rightShoulder, rightElbow, rightWrist),
       hipKneeAnkleLeft: _mlKitAngle(leftHip, leftKnee, leftAnkle),
       hipKneeAnkleRight: _mlKitAngle(rightHip, rightKnee, rightAnkle),
-      shoulderHipElbowLeft:
-          _mlKitAngle(leftShoulder, leftHip, leftElbow),
-      shoulderHipElbowRight:
-          _mlKitAngle(rightShoulder, rightHip, rightElbow),
-      shoulderHipKneeLeft:
-          _mlKitAngle(leftShoulder, leftHip, leftKnee),
-      shoulderHipKneeRight:
-          _mlKitAngle(rightShoulder, rightHip, rightKnee),
-      elbowShoulderWristLeft:
-          _mlKitAngle(leftElbow, leftShoulder, leftWrist),
+      shoulderHipElbowLeft: _mlKitAngle(leftShoulder, leftHip, leftElbow),
+      shoulderHipElbowRight: _mlKitAngle(rightShoulder, rightHip, rightElbow),
+      shoulderHipKneeLeft: _mlKitAngle(leftShoulder, leftHip, leftKnee),
+      shoulderHipKneeRight: _mlKitAngle(rightShoulder, rightHip, rightKnee),
+      elbowShoulderWristLeft: _mlKitAngle(leftElbow, leftShoulder, leftWrist),
       elbowShoulderWristRight:
           _mlKitAngle(rightElbow, rightShoulder, rightWrist),
-      shoulderHipShoulder:
-          _mlKitAngle(leftShoulder, leftHip, rightShoulder),
-      angleBetweenHands:
-          _mlKitAngle(leftWrist, leftShoulder, rightWrist),
+      shoulderHipShoulder: _mlKitAngle(leftShoulder, leftHip, rightShoulder),
+      angleBetweenHands: _mlKitAngle(leftWrist, leftShoulder, rightWrist),
       angleBetweenLegs: _mlKitAngle(leftAnkle, leftHip, rightAnkle),
-      areBothHandsAboveNose:
-          isLeftHandAboveNose && isRightHandAboveNose,
-      isAnyHandAboveNose:
-          isLeftHandAboveNose || isRightHandAboveNose,
-      isAnyLegAboveNose:
-          leftAnkleY < noseY || rightAnkleY < noseY,
+      areBothHandsAboveNose: isLeftHandAboveNose && isRightHandAboveNose,
+      isAnyHandAboveNose: isLeftHandAboveNose || isRightHandAboveNose,
+      isAnyLegAboveNose: leftAnkleY < noseY || rightAnkleY < noseY,
     );
   }
 }
